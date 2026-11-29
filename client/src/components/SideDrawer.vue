@@ -9,7 +9,7 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const isOpen = defineModel()
 const conversations = defineModel('conversations')
 const props = defineProps(['token'])
-const emit = defineEmits(['openMembershipPage'])
+const emit = defineEmits(['openMembershipPage', 'logout'])
 const chat = useChatStore()
 
 const PLAN_LABELS = {
@@ -237,6 +237,18 @@ watch(isOpen, (open) => {
             <span class="history-title">{{ conversation.title || '未命名对话' }}</span>
           </button>
         </template>
+      </div>
+
+      <div class="drawer-footer">
+        <button class="drawer-logout" type="button" @click="emit('logout')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <path d="m16 17 5-5-5-5" />
+            <path d="M21 12H9" />
+          </svg>
+          <span>退出登录</span>
+        </button>
       </div>
     </div>
   </aside>

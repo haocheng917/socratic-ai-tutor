@@ -1,5 +1,5 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
-import { readError } from './http.js'
+import { notifyUnauthorized, readError } from './http.js'
 
 const DONE = '[DONE]'
 const TUNNEL_RETRY_LIMIT = 3
@@ -55,6 +55,11 @@ export async function streamChat({
           }
           console.warn(`网关 404，正在重试（${tunnelRetries + 1}/${TUNNEL_RETRY_LIMIT}）`)
           throw new TunnelUnavailableError('隧道连接暂时不可用')
+        }
+
+        // 流式接口不经过 fetchApi，401 需要在这里单独上报，回到登录页
+        if (response.status === 401) {
+          notifyUnauthorized()
         }
 
         // 401 登录失效、404 会话不存在等，在这里就能拿到状态码和 detail

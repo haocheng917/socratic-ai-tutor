@@ -2,38 +2,63 @@
 import Chat from './components/Chat.vue'
 import SideDrawer from './components/SideDrawer.vue'
 import AuthPage from './components/AuthPage.vue'
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useChatStore } from './stores/chat'
+import { useAuthStore } from './stores/auth'
+import { onUnauthorized } from './utils/http'
 import MembershipPage from './components/MembershipPage.vue'
 
 const chat = useChatStore()
-const token = ref(localStorage.getItem('token') || '')
+const auth = useAuthStore()
 const isDrawerOpen = ref(window.innerWidth > 900)
 const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
 
-function onLogin(accessToken) {
-  token.value = accessToken
-  localStorage.setItem('token', accessToken)
+function resetSession() {
+  showMembership.value = false
+  conversations.value = []
+  chat.reset()
+  chatKey.value += 1
 }
 
+function onLogin(accessToken) {
+  auth.setToken(accessToken)
+  resetSession()
+  isDrawerOpen.value = window.innerWidth > 900
+}
+
+// 主动退出：清掉本地 token，界面会自动切回登录页
+function onLogout() {
+  auth.logout()
+  resetSession()
+  isDrawerOpen.value = false
+}
+
+// 任意接口返回 401（token 过期、被删除）时自动退出并回到登录页
+const stopUnauthorized = onUnauthorized(() => {
+  if (!auth.isAuthenticated) return
+  auth.logout('登录状态已失效，请重新登录')
+  resetSession()
+  isDrawerOpen.value = false
+})
+
+onBeforeUnmount(stopUnauthorized)
+
 function startNewChat() {
-  chat.currentConversationId = null
-  chat.messages = []
-  chat.title = '启问'
+  chat.resetConversation()
   chatKey.value += 1
 }
 
 </script>
 
 <template>
-  <MembershipPage v-if="token && showMembership" @close="showMembership = false" />
-  <AuthPage v-else-if="!token" @login-success="onLogin" />
+  <MembershipPage v-if="auth.token && showMembership" @close="showMembership = false" />
+  <AuthPage v-else-if="!auth.token" :notice="auth.notice" @login-success="onLogin" />
 
   <div v-else class="layout-container">
-    <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="token"
-      @openMembershipPage="showMembership = true" />
+    <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
+      @openMembershipPage="showMembership = true" @logout="onLogout" />
 
     <div class="drawer-backdrop" :class="{ visible: isDrawerOpen }" aria-hidden="true" @click="isDrawerOpen = false">
     </div>
@@ -69,7 +94,7 @@ function startNewChat() {
         </button>
       </header>
 
-      <Chat :key="chatKey" :token="token" v-model="conversations" />
+      <Chat :key="chatKey" :token="auth.token" v-model="conversations" />
     </div>
   </div>
 </template>

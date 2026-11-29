@@ -6,18 +6,29 @@
 
 <script setup>
 
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 
 const emit = defineEmits(['login-success'])
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
+const props = defineProps({
+  // 父组件传来的提示，例如 token 失效后被动返回登录页
+  notice: { type: String, default: '' },
+})
 
 const username = ref('')
 const password = ref('')
 const confirmPassword = ref('')
-const errorMessage = ref('')
+const errorMessage = ref(props.notice)
 const isSubmitting = ref(false)
+
+watch(
+  () => props.notice,
+  (value) => {
+    if (value) errorMessage.value = value
+  },
+)
 
 async function handleLogin() {
   if (isSubmitting.value) return

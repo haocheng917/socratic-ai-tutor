@@ -17,12 +17,27 @@ export const useChatStore = defineStore('chat', () => {
         conversations.value.push(conversation)
     }
 
+    // 清空当前会话，回到「新对话」的欢迎页
+    function resetConversation() {
+        currentConversationId.value = null
+        messages.value = []
+        title.value = '启问'
+    }
+
+    // 退出登录时把会话相关的状态全部清掉，避免下个账号看到上一个账号的内容
+    function reset() {
+        conversations.value = []
+        resetConversation()
+    }
+
     return {
         conversations,
         currentConversationId,
         messages,
         title,
         selectConversation,
-        addConversation
+        addConversation,
+        resetConversation,
+        reset,
     }
 })
