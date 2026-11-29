@@ -9,6 +9,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.core.database import get_db
 from socratic_ai_tutor.models import Message, TutorConversation, TutorMode, User
+from socratic_ai_tutor.repository.usage import UsageRepository
 from socratic_ai_tutor.services.membership import get_conversation_limit
 from socratic_ai_tutor.utils.message import resolve_messages_urls
 from socratic_ai_tutor.utils.time import get_next_reset_time
@@ -98,7 +99,7 @@ async def start(user: User, tutor_mode: TutorMode, db: AsyncSession):
     return {"id": conversation.id}
 
 
-async def chat(conversation: TutorConversation, user: User, user_text, db: AsyncSession):
+async def chat(conversation: TutorConversation, user: User, user_text, db: AsyncSession, enable_tts: bool = True):
     conversation.messages.append(
         Message(
             role="user",
@@ -150,30 +151,57 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
         )
     )
 
+    await db.flush()
+
     await TutorRepository.update_conversation(db, conversation, title, usage.total_tokens if usage else None)
 
-    yield {
-        "type": "audio_start",
-        "format": "pcm",
-        "sample_rate": 24000,
-    }
-    with tts_client.audio.tts.connect(
-        model=settings.TTS_MODEL,
-        voice=settings.TTS_VOICE,
-        format="pcm",
-        sample_rate=24000,
-    ) as session:
-        session.send_text(content)
-        session.stop()
+    if usage is None:
+        raise ValueError("Usage not found")
 
-        for chunk in session.audio_chunks():
-            yield {
-                "type": "audio",
-                "audio": base64.b64encode(chunk).decode("utf-8")
-            }
+    assert usage.completion_tokens_details is not None
+    await UsageRepository.create_usage(
+        db, user.id, conversation.id, conversation.messages[-1].id,
+        type='llm',
+        model=settings.TUTOR_MODEL,
+        completion_tokens=usage.completion_tokens,
+        prompt_tokens=usage.prompt_tokens,
+        prompt_cache_miss_tokens=usage.prompt_cache_miss_tokens,  # type: ignore
+        prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
+        total_tokens=usage.total_tokens,
+        reasoning_tokens=usage.completion_tokens_details.reasoning_tokens,
+    )
 
-        usage = session.usage
-        print("TTS usage:", usage)
+    if enable_tts:
+        yield {
+            "type": "audio_start",
+            "format": "pcm",
+            "sample_rate": 24000,
+        }
+        with tts_client.audio.tts.connect(
+            model=settings.TTS_MODEL,
+            voice=settings.TTS_VOICE,
+            format="pcm",
+            sample_rate=24000,
+        ) as session:
+            session.send_text(content)
+            session.stop()
+
+            for chunk in session.audio_chunks():
+                yield {
+                    "type": "audio",
+                    "audio": base64.b64encode(chunk).decode("utf-8")
+                }
+
+            usage = session.usage
+            assert usage
+            await UsageRepository.create_usage(
+                db, user.id, conversation.id, conversation.messages[-1].id,
+                type='tts',
+                model=settings.TTS_MODEL,
+                characters=usage['characters']
+            )
+
+    await db.commit()
 
 
 async def get_history(conversation_id: int, user: User, db: AsyncSession):
