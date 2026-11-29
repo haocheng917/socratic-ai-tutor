@@ -15,11 +15,20 @@ class UserLogin(BaseModel):
     password: str
 
 
+class UserQuota(BaseModel):
+    used: int
+    limit: int
+    remaining: int
+    limit_type: str
+    reset_at: datetime | None = None
+
+
 class UserMe(BaseModel):
     id: int
     username: str
-    credits: int
     membership_plan: str
+    effective_membership: str
     membership_expire_at: datetime | None
+    quota: UserQuota
 
     model_config = ConfigDict(from_attributes=True)

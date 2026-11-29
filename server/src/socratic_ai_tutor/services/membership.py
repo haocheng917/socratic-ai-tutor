@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from socratic_ai_tutor.models import Order, User
 from socratic_ai_tutor.repository.order import OrderRepository
+from socratic_ai_tutor.utils.time import get_next_reset_time
 
 
 MEMBERSHIP_PLANS = {
@@ -155,3 +156,32 @@ def get_conversation_limit(user: User):
     plan = MEMBERSHIP_PLANS[plan_code]
 
     return plan["conversation_limit"], plan["conversation_limit_type"]
+
+
+def get_conversation_quota(user: User) -> dict:
+    """返回当前套餐的对话额度使用情况，供用户信息接口展示。"""
+    plan_code = get_effective_membership(user)
+    plan = MEMBERSHIP_PLANS[plan_code]
+    limit = int(plan["conversation_limit"])
+    limit_type = plan["conversation_limit_type"]
+    now = datetime.now(timezone.utc)
+
+    if limit_type == "daily":
+        # 与 check_conversation_quota 保持一致：跨过重置时间后已用次数视为 0
+        if user.daily_reset_at is None or now >= user.daily_reset_at:
+            used = 0
+            reset_at = get_next_reset_time(now)
+        else:
+            used = user.daily_conversations
+            reset_at = user.daily_reset_at
+    else:
+        used = user.lifetime_conversations
+        reset_at = None
+
+    return {
+        "used": used,
+        "limit": limit,
+        "remaining": max(limit - used, 0),
+        "limit_type": limit_type,
+        "reset_at": reset_at,
+    }

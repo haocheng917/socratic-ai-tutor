@@ -1,6 +1,6 @@
 <script setup>
 
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { useChatStore } from '../stores/chat.js'
@@ -11,6 +11,87 @@ const conversations = defineModel('conversations')
 const props = defineProps(['token'])
 const emit = defineEmits(['openMembershipPage'])
 const chat = useChatStore()
+
+const PLAN_LABELS = {
+  free: '轻享版',
+  plus: '进阶版',
+  pro: '尊享版',
+}
+
+const user = ref(null)
+const isUserLoading = ref(true)
+const userError = ref('')
+
+// 会员过期后后端不会自动把 membership_plan 改回 free，这里按到期时间取实际等级
+const effectivePlan = computed(() => {
+  const current = user.value
+  if (!current) return 'free'
+  if (current.effective_membership) return current.effective_membership
+  if (current.membership_plan === 'free') return 'free'
+
+  // 兼容旧接口：没有 effective_membership 时按到期时间判断
+  const expireAt = current.membership_expire_at
+    ? new Date(current.membership_expire_at).getTime()
+    : 0
+
+  return expireAt > Date.now() ? current.membership_plan : 'free'
+})
+
+const quota = computed(() => user.value?.quota || null)
+
+const quotaLabel = computed(
+  () => (quota.value?.limit_type === 'daily' ? '今日额度' : '累计额度'),
+)
+
+const quotaPercent = computed(() => {
+  if (!quota.value?.limit) return 0
+  return Math.min(100, Math.max(0, Math.round((quota.value.used / quota.value.limit) * 100)))
+})
+
+const quotaExhausted = computed(
+  () => !!quota.value && quota.value.remaining <= 0,
+)
+
+const planLabel = computed(
+  () => PLAN_LABELS[effectivePlan.value] || effectivePlan.value || '轻享版',
+)
+
+const expireText = computed(() => {
+  if (effectivePlan.value === 'free' || !user.value?.membership_expire_at) return ''
+
+  const date = new Date(user.value.membership_expire_at)
+  if (Number.isNaN(date.getTime())) return ''
+
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} 到期`
+})
+
+const userInitial = computed(
+  () => (user.value?.username || '?').trim().slice(0, 1).toUpperCase(),
+)
+
+async function loadUser() {
+  isUserLoading.value = true
+  userError.value = ''
+
+  try {
+    const res = await fetchApi(`${baseUrl}/auth/me`, {
+      headers: {
+        'Authorization': `Bearer ${props.token}`,
+      },
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '加载用户信息失败'))
+    }
+    user.value = await res.json()
+  } catch (error) {
+    console.error(error)
+    user.value = null
+    userError.value = toErrorMessage(error, '加载用户信息失败')
+  } finally {
+    isUserLoading.value = false
+  }
+}
 
 function selectConversation(id, conversationTitle) {
   chat.selectConversation(id, conversationTitle)
@@ -46,7 +127,15 @@ async function loadConversations() {
   }
 }
 
-onMounted(loadConversations)
+onMounted(() => {
+  loadConversations()
+  loadUser()
+})
+
+// 每次重新展开侧栏时刷新会员信息，升级会员后回来能看到新等级
+watch(isOpen, (open) => {
+  if (open) loadUser()
+})
 </script>
 
 <template>
@@ -72,6 +161,43 @@ onMounted(loadConversations)
           </svg>
         </button>
       </header>
+
+      <div v-if="isUserLoading" class="drawer-user is-loading" aria-live="polite">
+        <span class="drawer-user-avatar">…</span>
+        <div class="drawer-user-copy">
+          <strong class="drawer-user-name">加载中…</strong>
+          <span class="drawer-user-expire">正在获取用户信息</span>
+        </div>
+      </div>
+
+      <div v-else-if="user" class="drawer-user" :class="`plan-${effectivePlan}`">
+        <span class="drawer-user-avatar">{{ userInitial }}</span>
+        <div class="drawer-user-copy">
+          <strong class="drawer-user-name" :title="user.username">{{ user.username }}</strong>
+          <span class="drawer-user-plan-line">
+            <span class="drawer-user-level">会员等级</span>
+            <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
+          </span>
+          <span v-if="expireText" class="drawer-user-expire">{{ expireText }}</span>
+          <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
+            <div class="drawer-user-quota-line">
+              <span>{{ quotaLabel }}</span>
+              <span class="drawer-user-quota-value">已用 {{ quota.used }} / {{ quota.limit }}</span>
+            </div>
+            <div class="drawer-user-quota-track" :class="{ exhausted: quotaExhausted }">
+              <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-else class="drawer-user is-error" :title="userError">
+        <span class="drawer-user-avatar">!</span>
+        <div class="drawer-user-copy">
+          <strong class="drawer-user-name">用户信息加载失败</strong>
+          <button class="drawer-user-retry" type="button" @click="loadUser">重试</button>
+        </div>
+      </div>
 
       <button class="new-btn membership-entry-btn" type="button" @click="emit('openMembershipPage')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
