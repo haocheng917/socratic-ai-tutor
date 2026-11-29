@@ -1,5 +1,7 @@
+import base64
 from datetime import datetime, timezone
 from typing import cast
+import dashscope
 from fastapi import Depends, HTTPException
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
@@ -17,6 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 client = AsyncOpenAI(api_key=settings.TUTOR_API_KEY,
                      base_url=settings.TUTOR_BASE_URL)
+
+tts_client = dashscope.Client(
+    api_key=settings.TTS_API_KEY,
+    workspace=settings.TTS_WORKSPACE,
+    region="cn-beijing",
+)
 
 PROMPT = {
     TutorMode.SOCRATIC: """
@@ -143,6 +151,29 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
     )
 
     await TutorRepository.update_conversation(db, conversation, title, usage.total_tokens if usage else None)
+
+    yield {
+        "type": "audio_start",
+        "format": "pcm",
+        "sample_rate": 24000,
+    }
+    with tts_client.audio.tts.connect(
+        model=settings.TTS_MODEL,
+        voice=settings.TTS_VOICE,
+        format="pcm",
+        sample_rate=24000,
+    ) as session:
+        session.send_text(content)
+        session.stop()
+
+        for chunk in session.audio_chunks():
+            yield {
+                "type": "audio",
+                "audio": base64.b64encode(chunk).decode("utf-8")
+            }
+
+        usage = session.usage
+        print("TTS usage:", usage)
 
 
 async def get_history(conversation_id: int, user: User, db: AsyncSession):

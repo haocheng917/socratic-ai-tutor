@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { renderMarkdown } from '../utils/markdown'
 import { useChatStore } from '../stores/chat'
 import { readError, toErrorMessage } from '../utils/http'
 import { streamChat } from '../utils/chatStream'
+import { base64ToBytes, mergeChunksToObjectUrl } from '../utils/ttsAudio'
 import ErrorNotice from './ErrorNotice.vue'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL
@@ -22,6 +23,11 @@ const isLoadingHistory = ref(false)
 const inputMessage = ref('')
 const chatBody = ref(null)
 const inputEl = ref(null)
+const audioEl = ref(null)
+const playingAudioUrl = ref('')
+
+// 组件内创建过的 blob URL，卸载或切会话时统一释放，避免音频内存泄漏
+const audioUrls = new Set()
 
 // 新建对话时选择教学方式，只有第一次 /tutor/start 会用到
 const tutorModes = [
@@ -54,6 +60,58 @@ function onModeKeydown(event) {
 // 流式回复：streamText 是正在接收的内容，streamingConversationId 标记它属于哪个会话
 const streamText = ref('')
 const streamingConversationId = ref(null)
+
+// 把本轮收到的音频 chunk 合并成一个可播放的 blob URL
+function createAudioUrl(chunks) {
+  if (!chunks.length) return ''
+  const url = mergeChunksToObjectUrl(chunks)
+  audioUrls.add(url)
+  return url
+}
+
+function stopAudio() {
+  const el = audioEl.value
+  if (el) {
+    el.pause()
+    el.removeAttribute('src')
+    el.load()
+  }
+  playingAudioUrl.value = ''
+}
+
+function releaseAudioUrls() {
+  for (const url of audioUrls) {
+    URL.revokeObjectURL(url)
+  }
+  audioUrls.clear()
+}
+
+async function toggleAudio(message) {
+  const el = audioEl.value
+  if (!el || !message.audioUrl) return
+
+  // 再点一次正在播放的消息：暂停
+  if (playingAudioUrl.value === message.audioUrl && !el.paused) {
+    el.pause()
+    playingAudioUrl.value = ''
+    return
+  }
+
+  el.src = message.audioUrl
+  playingAudioUrl.value = message.audioUrl
+  try {
+    await el.play()
+  } catch (error) {
+    // 浏览器仍可能因为自动播放策略拦截；界面保留“朗读”按钮供用户重试
+    console.error('音频播放失败：', error)
+    playingAudioUrl.value = ''
+  }
+}
+
+onBeforeUnmount(() => {
+  stopAudio()
+  releaseAudioUrls()
+})
 
 // 新建会话时跳过历史加载，切换历史会话时才拉取
 let skipNextLoad = false
@@ -115,6 +173,8 @@ watch(
       return
     }
 
+    stopAudio()
+    releaseAudioUrls()
     historyRequest += 1
     isLoadingHistory.value = false
     historyError.value = ''
@@ -168,6 +228,8 @@ function updateConversationTitle(conversationId, nextTitle) {
 async function requestChat(conversationId, content) {
   streamingConversationId.value = conversationId
   streamText.value = ''
+  // 后端在文本流结束后按块下发 TTS 音频，这里先攒起来
+  const audioChunks = []
 
   try {
     await streamChat({
@@ -181,11 +243,18 @@ async function requestChat(conversationId, content) {
       onTitle(nextTitle) {
         updateConversationTitle(conversationId, nextTitle)
       },
+      onAudio(base64) {
+        audioChunks.push(base64ToBytes(base64))
+      },
     })
 
     // 流结束后后端已把这一轮写入数据库，本地同步落一条完整消息
     if (streamText.value && chat.currentConversationId === conversationId) {
-      chat.messages.push({ role: 'assistant', content: streamText.value })
+      chat.messages.push({
+        role: 'assistant',
+        content: streamText.value,
+        audioUrl: createAudioUrl(audioChunks),
+      })
     }
   } catch (error) {
     // 流中断时保留已收到的部分内容，避免已显示的内容突然消失
@@ -374,6 +443,25 @@ function onEnter(event) {
                 <img v-if="item.type === 'image_url'" :src="item.image_url.url" alt="上传的题目图片" class="image" />
               </template>
             </template>
+            <button
+              v-if="msg.audioUrl"
+              class="audio-toggle"
+              :class="{ playing: playingAudioUrl === msg.audioUrl }"
+              type="button"
+              :aria-label="playingAudioUrl === msg.audioUrl ? '暂停朗读' : '朗读这条回复'"
+              @click="toggleAudio(msg)"
+            >
+              <svg v-if="playingAudioUrl === msg.audioUrl" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M9 5v14M15 5v14" />
+              </svg>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              </svg>
+              <span>{{ playingAudioUrl === msg.audioUrl ? '暂停' : '朗读' }}</span>
+            </button>
           </div>
         </div>
 
@@ -482,5 +570,12 @@ function onEnter(event) {
         </ol>
       </div>
     </div>
+
+    <audio
+      ref="audioEl"
+      hidden
+      @ended="playingAudioUrl = ''"
+      @error="playingAudioUrl = ''"
+    ></audio>
   </div>
 </template>

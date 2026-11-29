@@ -12,9 +12,10 @@ class Settings(BaseSettings):
     TUTOR_MODEL: str
 
     # TTS
-    # TTS_API_KEY: str
-    # TTS_BASE_URL: str
-    # TTS_MODEL: str
+    TTS_API_KEY: str
+    TTS_WORKSPACE: str
+    TTS_MODEL: str
+    TTS_VOICE: str
 
     # Database
     DATABASE_URL: str

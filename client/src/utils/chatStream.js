@@ -6,6 +6,7 @@ const DONE = '[DONE]'
 // 调 /tutor/chat 并消费后端 SSE 事件：
 //   data: {"type":"content","content":"..."}
 //   data: {"type":"title","title":"..."}
+//   data: {"type":"audio","audio":"<base64>"}
 //   data: [DONE]
 export async function streamChat({
   baseUrl,
@@ -14,6 +15,7 @@ export async function streamChat({
   content,
   onContent,
   onTitle,
+  onAudio,
   signal,
 }) {
   let receivedDone = false
@@ -60,6 +62,8 @@ export async function streamChat({
         onContent(event.content)
       } else if (event.type === 'title' && event.title) {
         onTitle(event.title)
+      } else if (event.type === 'audio' && typeof event.audio === 'string') {
+        onAudio?.(event.audio)
       } else if (event.type === 'error') {
         // 后端以后如果用事件传业务错误，这里能接住
         throw new Error(event.message || '服务端处理失败')

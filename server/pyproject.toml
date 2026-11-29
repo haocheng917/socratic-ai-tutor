@@ -9,6 +9,7 @@ dependencies = [
     "alibabacloud-oss-v2>=1.4.1",
     "asyncpg>=0.32.0",
     "bcrypt==4.0.1",
+    "dashscope>=2.1.2",
     "fastapi>=0.162.2",
     "openai>=3.46.0",
     "passlib[bcrypt]>=1.7.4",

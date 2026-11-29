@@ -605,6 +605,38 @@ label:focus-visible {
   border-radius: 8px;
 }
 
+.audio-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.audio-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.audio-toggle:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.audio-toggle.playing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
 /* ---------- 正在回复 ---------- */
 .typing-bubble {
   display: inline-flex;

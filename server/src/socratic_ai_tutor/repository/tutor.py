@@ -23,6 +23,10 @@ class TutorRepository:
         return await db.scalar(select(TutorConversation).options(selectinload(TutorConversation.messages)).where(TutorConversation.id == id))
 
     @staticmethod
+    async def get_message(db: AsyncSession, id: int):
+        return await db.get(Message, id)
+
+    @staticmethod
     async def update_conversation(db: AsyncSession, conversation: TutorConversation, title: str | None, tokens: int | None = None):
         if tokens:
             conversation.context_tokens = tokens
