@@ -8,10 +8,10 @@
 
 import { ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
-import { readError, toErrorMessage } from '../utils/http'
+import { fetchApi, readError, toErrorMessage } from '../utils/http'
 
 const emit = defineEmits(['login-success'])
-const baseUrl = import.meta.env.VITE_API_BASE_URL
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const username = ref('')
 const password = ref('')
@@ -24,7 +24,7 @@ async function handleLogin() {
   errorMessage.value = ''
   isSubmitting.value = true
   try {
-    const res = await fetch(`${baseUrl}/auth/login`, {
+    const res = await fetchApi(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -57,7 +57,7 @@ async function handleRegister() {
     if (password.value !== confirmPassword.value) {
       throw new Error('两次密码不一致')
     }
-    const res = await fetch(`${baseUrl}/auth/register`, {
+    const res = await fetchApi(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

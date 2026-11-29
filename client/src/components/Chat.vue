@@ -1,13 +1,19 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { renderMarkdown } from '../utils/markdown'
 import { useChatStore } from '../stores/chat'
-import { readError, toErrorMessage } from '../utils/http'
+import { fetchApi, readError, toErrorMessage } from '../utils/http'
+import { compressImage } from '../utils/image'
 import { streamChat } from '../utils/chatStream'
-import { base64ToBytes, mergeChunksToObjectUrl } from '../utils/ttsAudio'
+import {
+  base64ToBytes,
+  mergeChunksToObjectUrl,
+  pcmChunksToWavObjectUrl,
+  TtsAudioPlayer,
+} from '../utils/ttsAudio'
 import ErrorNotice from './ErrorNotice.vue'
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const chat = useChatStore()
 
@@ -23,8 +29,13 @@ const isLoadingHistory = ref(false)
 const inputMessage = ref('')
 const chatBody = ref(null)
 const inputEl = ref(null)
-const audioEl = ref(null)
 const playingAudioUrl = ref('')
+const autoRead = ref(localStorage.getItem('autoRead') !== '0')
+const audioPlayer = new TtsAudioPlayer()
+
+audioPlayer.onended = () => {
+  playingAudioUrl.value = ''
+}
 
 // 组件内创建过的 blob URL，卸载或切会话时统一释放，避免音频内存泄漏
 const audioUrls = new Set()
@@ -62,20 +73,25 @@ const streamText = ref('')
 const streamingConversationId = ref(null)
 
 // 把本轮收到的音频 chunk 合并成一个可播放的 blob URL
-function createAudioUrl(chunks) {
+function createAudioUrl(chunks, meta) {
   if (!chunks.length) return ''
-  const url = mergeChunksToObjectUrl(chunks)
+
+  // 后端当前下发裸 PCM，需要补 WAV 头；如果后端直接下发 WAV/MP3 也能兼容
+  let url
+  if (meta.format === 'pcm') {
+    url = pcmChunksToWavObjectUrl(chunks, meta.sampleRate || 24000)
+  } else if (meta.format === 'wav') {
+    url = mergeChunksToObjectUrl(chunks, 'audio/wav')
+  } else {
+    url = mergeChunksToObjectUrl(chunks)
+  }
+
   audioUrls.add(url)
   return url
 }
 
 function stopAudio() {
-  const el = audioEl.value
-  if (el) {
-    el.pause()
-    el.removeAttribute('src')
-    el.load()
-  }
+  audioPlayer.stop()
   playingAudioUrl.value = ''
 }
 
@@ -86,31 +102,55 @@ function releaseAudioUrls() {
   audioUrls.clear()
 }
 
-async function toggleAudio(message) {
-  const el = audioEl.value
-  if (!el || !message.audioUrl) return
+function unlockAudio() {
+  // 在用户手势里解锁 AudioContext，之后 TTS 返回时才能自动播放
+  audioPlayer.unlock().catch((error) => {
+    console.warn('音频输出初始化失败：', error)
+  })
+}
 
-  // 再点一次正在播放的消息：暂停
-  if (playingAudioUrl.value === message.audioUrl && !el.paused) {
-    el.pause()
-    playingAudioUrl.value = ''
-    return
-  }
+async function playAudio(message) {
+  if (!message.audioUrl) return
 
-  el.src = message.audioUrl
   playingAudioUrl.value = message.audioUrl
   try {
-    await el.play()
+    await audioPlayer.play(message.audioUrl)
   } catch (error) {
-    // 浏览器仍可能因为自动播放策略拦截；界面保留“朗读”按钮供用户重试
     console.error('音频播放失败：', error)
     playingAudioUrl.value = ''
   }
 }
 
+function toggleAudio(message) {
+  if (!message.audioUrl) return
+
+  // 再点一次正在播放的消息：停止
+  if (playingAudioUrl.value === message.audioUrl && audioPlayer.playing) {
+    stopAudio()
+    return
+  }
+
+  playAudio(message)
+}
+
+function toggleAutoRead() {
+  autoRead.value = !autoRead.value
+  localStorage.setItem('autoRead', autoRead.value ? '1' : '0')
+  if (!autoRead.value) stopAudio()
+}
+
+onMounted(() => {
+  // 页面第一次触摸/点击时就解锁，这样图片上传后自动朗读也能正常出声
+  window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true })
+  window.addEventListener('click', unlockAudio, { once: true })
+})
+
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', unlockAudio)
+  window.removeEventListener('click', unlockAudio)
   stopAudio()
   releaseAudioUrls()
+  audioPlayer.close()
 })
 
 // 新建会话时跳过历史加载，切换历史会话时才拉取
@@ -129,7 +169,7 @@ async function loadMessage() {
   historyError.value = ''
 
   try {
-    const res = await fetch(`${baseUrl}/tutor/history/${conversationId}`, {
+    const res = await fetchApi(`${baseUrl}/tutor/history/${conversationId}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${props.token}`
@@ -230,6 +270,7 @@ async function requestChat(conversationId, content) {
   streamText.value = ''
   // 后端在文本流结束后按块下发 TTS 音频，这里先攒起来
   const audioChunks = []
+  const audioMeta = { format: 'mp3', sampleRate: 22050 }
 
   try {
     await streamChat({
@@ -243,6 +284,10 @@ async function requestChat(conversationId, content) {
       onTitle(nextTitle) {
         updateConversationTitle(conversationId, nextTitle)
       },
+      onAudioStart(meta) {
+        if (meta.format) audioMeta.format = meta.format
+        if (meta.sampleRate) audioMeta.sampleRate = meta.sampleRate
+      },
       onAudio(base64) {
         audioChunks.push(base64ToBytes(base64))
       },
@@ -250,11 +295,17 @@ async function requestChat(conversationId, content) {
 
     // 流结束后后端已把这一轮写入数据库，本地同步落一条完整消息
     if (streamText.value && chat.currentConversationId === conversationId) {
-      chat.messages.push({
+      const message = {
         role: 'assistant',
         content: streamText.value,
-        audioUrl: createAudioUrl(audioChunks),
-      })
+        audioUrl: createAudioUrl(audioChunks, audioMeta),
+      }
+      chat.messages.push(message)
+
+      // 自动朗读：AudioContext 在用户点发送时已经解锁，这里直接播放
+      if (autoRead.value && message.audioUrl) {
+        playAudio(message)
+      }
     }
   } catch (error) {
     // 流中断时保留已收到的部分内容，避免已显示的内容突然消失
@@ -294,7 +345,7 @@ async function upload(file) {
   const formData = new FormData()
   formData.append('file', file)
 
-  const res = await fetch(`${baseUrl}/upload`, {
+  const res = await fetchApi(`${baseUrl}/upload`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${props.token}`
@@ -318,6 +369,7 @@ async function onFileSelect(event) {
   if (!file) return
   event.target.value = ''
 
+  unlockAudio()
   isSending.value = true
   uploadError.value = ''
   sendError.value = ''
@@ -325,10 +377,12 @@ async function onFileSelect(event) {
   let conversationId = null
 
   try {
-    const img = await upload(file)
+    // 先压缩再上传，避免大图走 frp 时超过网关超时
+    const uploadFile = await compressImage(file)
+    const img = await upload(uploadFile)
 
     // 1. 先建一个空会话，并把这次选择的教学方式交给后端
-    const startRes = await fetch(`${baseUrl}/tutor/start`, {
+    const startRes = await fetchApi(`${baseUrl}/tutor/start`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${props.token}`,
@@ -388,6 +442,9 @@ async function onSend() {
   if (isSending.value || isLoadingHistory.value) return
   if (!inputMessage.value.trim()) return
   if (!chat.currentConversationId) return
+
+  // 发送本身是用户手势，先解锁音频，保证本轮回复能自动朗读
+  unlockAudio()
 
   const conversationId = chat.currentConversationId
   const userText = inputMessage.value.trim()
@@ -503,6 +560,26 @@ function onEnter(event) {
         </div>
 
         <div class="chat-footer">
+          <button
+            class="auto-read-toggle"
+            :class="{ active: autoRead }"
+            type="button"
+            :aria-pressed="autoRead"
+            :aria-label="autoRead ? '关闭自动朗读' : '开启自动朗读'"
+            :title="autoRead ? '自动朗读已开启' : '自动朗读已关闭'"
+            @click="toggleAutoRead"
+          >
+            <svg v-if="autoRead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+              <path d="m16 9 5 6M21 9l-5 6" />
+            </svg>
+          </button>
           <textarea ref="inputEl" class="chat-input" rows="1" placeholder="写下你的想法，按 Enter 发送…" v-model="inputMessage"
             aria-label="输入消息" :disabled="isLoadingHistory" @input="resizeInput"
             @keydown.enter.exact="onEnter"></textarea>
@@ -570,12 +647,5 @@ function onEnter(event) {
         </ol>
       </div>
     </div>
-
-    <audio
-      ref="audioEl"
-      hidden
-      @ended="playingAudioUrl = ''"
-      @error="playingAudioUrl = ''"
-    ></audio>
   </div>
 </template>

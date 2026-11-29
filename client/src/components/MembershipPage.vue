@@ -8,11 +8,11 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
-import { readError, toErrorMessage } from '../utils/http.js'
+import { fetchApi, readError, toErrorMessage } from '../utils/http.js'
 
 defineEmits(['close'])
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const plans = ref([])
 const isLoading = ref(true)
@@ -95,7 +95,7 @@ async function getPlans() {
   loadError.value = ''
 
   try {
-    const res = await fetch(`${baseUrl}/membership/plans`, {
+    const res = await fetchApi(`${baseUrl}/membership/plans`, {
       headers: { Accept: 'application/json' },
     })
     if (!res.ok) {

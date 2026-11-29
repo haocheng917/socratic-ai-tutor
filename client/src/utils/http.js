@@ -1,9 +1,42 @@
 // 统一的网络错误信息处理，避免把 "Failed to fetch" 之类的原始报错直接展示给用户
 
+const TUNNEL_RETRY_LIMIT = 3
+const TUNNEL_RETRY_DELAY = 600
+
+// ChmlFrp 隧道空闲后，首个请求可能返回它自己的 HTML 404 页面。
+// 这种请求没有到达后端，可以安全重试；后端自己的 404 是 JSON，不会误重试。
+export async function fetchApi(input, init, { retries = TUNNEL_RETRY_LIMIT } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(input, init)
+    const contentType = (response.headers.get('content-type') || '').toLowerCase()
+    const isTunnel404 = response.status === 404 && contentType.includes('text/html')
+
+    if (!isTunnel404 || attempt >= retries) {
+      return response
+    }
+
+    // 不消费响应体会占着连接，先取消掉再重试
+    try {
+      await response.body?.cancel()
+    } catch {
+      // 响应体已经关闭
+    }
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, TUNNEL_RETRY_DELAY * (attempt + 1))
+    })
+  }
+}
+
 export async function readError(response, prefix) {
   let detail = `服务异常（HTTP ${response.status}）`
+  const contentType = (response.headers.get('content-type') || '').toLowerCase()
 
-  if (response.status === 401) {
+  if (response.status === 404 && contentType.includes('text/html')) {
+    detail = '网关暂时不可用，请稍后重试'
+  } else if (response.status === 504) {
+    detail = '请求超时，请稍后重试；图片较大时建议压缩后再上传'
+  } else if (response.status === 401) {
     detail = '登录状态已失效，请重新登录'
   } else {
     try {

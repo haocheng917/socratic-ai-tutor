@@ -986,6 +986,36 @@ label:focus-visible {
   border-color: var(--accent);
 }
 
+.auto-read-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-soft);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.auto-read-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+.auto-read-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.auto-read-toggle.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .chat-input {
   flex: 1;
   min-width: 0;

@@ -2,10 +2,10 @@
 
 import { onMounted, ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
-import { readError, toErrorMessage } from '../utils/http'
+import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { useChatStore } from '../stores/chat.js'
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const isOpen = defineModel()
 const conversations = defineModel('conversations')
 const props = defineProps(['token'])
@@ -26,7 +26,7 @@ async function loadConversations() {
   isLoading.value = true
   loadError.value = ''
   try {
-    const res = await fetch(`${baseUrl}/tutor/conversations`, {
+    const res = await fetchApi(`${baseUrl}/tutor/conversations`, {
       method: 'get',
       headers: {
         'Content-Type': 'application/json',
