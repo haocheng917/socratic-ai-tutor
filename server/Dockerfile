@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # test / prod 用镜像。日常开发的 devcontainer 用 .devcontainer/Dockerfile，两者互不影响。
-FROM python:3.15-slim
+FROM crpi-sfbcoo678cqlnxu1.cn-hangzhou.personal.cr.aliyuncs.com/haocheng917/python:3.15-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+COPY --from=crpi-sfbcoo678cqlnxu1.cn-hangzhou.personal.cr.aliyuncs.com/haocheng917/uv:latest /uv /uvx /bin/
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
