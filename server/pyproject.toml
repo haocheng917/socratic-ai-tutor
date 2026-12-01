@@ -29,7 +29,7 @@ socratic-ai-tutor = "socratic_ai_tutor:main"
 requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
 
-[[index]]
+[[tool.uv.index]]
 url = "https://mirrors.aliyun.com/pypi/simple/"
 default = true
 
