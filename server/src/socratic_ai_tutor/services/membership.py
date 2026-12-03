@@ -42,7 +42,7 @@ MEMBERSHIP_PLANS = {
         'duration_days': 30,
         "conversation_limit": 20,
         "conversation_limit_type": "daily",
-        "conversation_token_limit": 50000,
+        "conversation_token_limit": 1000000,
         'describe': [
             '每日 20 次对话',
             '解锁错题功能',
