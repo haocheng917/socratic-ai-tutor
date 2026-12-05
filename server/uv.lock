@@ -3,6 +3,15 @@ revision = 5
 requires-python = ">=3.15"
 
 [[package]]
+name = "aiofiles"
+version = "24.1.0"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/0b/03/a88171e277e8caa88a4c77808c20ebb04ba74cc4681bf1e9416c862de237/aiofiles-24.1.0.tar.gz", hash = "sha256:22a075c9e5a3810f0c2e48f3008c94d68c65d763b9b03857924c99e57355166c" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/a5/45/30bb92d442636f570cb5651bc661f52b610e2eec3f891a5dc3a4c3667db0/aiofiles-24.1.0-py3-none-any.whl", hash = "sha256:b4ec55f4195e3eb5d7abd1bf7e061763e864dd4954231fb8539a0ef8bb8260e5" },
+]
+
+[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
@@ -97,6 +106,70 @@ wheels = [
 ]
 
 [[package]]
+name = "alibabacloud-credentials"
+version = "1.0.12"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "aiofiles" },
+    { name = "alibabacloud-credentials-api" },
+    { name = "alibabacloud-tea" },
+    { name = "apscheduler" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/25/19/bc359efb0c12f400a89783f8dc87a7261a955d73acc7b766a736e5597851/alibabacloud_credentials-1.0.12.tar.gz", hash = "sha256:87da41ea3ffb146b44d999c62c160c2b96b0c30275ae35205bcdfe79ba0c4119" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/89/40/8efa0f2efb400876f9355bde104fe98b621648182d4f076150f26c64e770/alibabacloud_credentials-1.0.12-py3-none-any.whl", hash = "sha256:c09afcf579663374df056c20482fc1397240d20b4ccb143d23c287f3f8a91109" },
+]
+
+[[package]]
+name = "alibabacloud-credentials-api"
+version = "1.0.1"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/89/7e/6145e2d132752f0de72701df556304c59dda311405a252a598ad6fd9b4de/alibabacloud_credentials_api-1.0.1.tar.gz", hash = "sha256:8ea0668a6558f6956b8d20b2e561d19a80ea29c22cf56a3004d434b24a981b36" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/0b/49/ff401af96d77d40ab918096d831bd3360f3eec60f10e65125e5789c4e617/alibabacloud_credentials_api-1.0.1-py3-none-any.whl", hash = "sha256:5f27889113214fc53493b3e918eb26d73dfab2022e22bdaac262849b8e58cbc0" },
+]
+
+[[package]]
+name = "alibabacloud-dypnsapi20170525"
+version = "3.0.0"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "alibabacloud-gateway-pop" },
+    { name = "alibabacloud-tea-openapi" },
+    { name = "darabonba-core" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/f5/85/820b50d078333950ee50713beb0d9032127b0a54b2583c0f8d825e117ec4/alibabacloud_dypnsapi20170525-3.0.0.tar.gz", hash = "sha256:3d43f3e891aa5695e0cab40eeebab43e3932b27587d9dae56302ec5577a93511" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/07/fc/8fe017417e28c3fb967eefe33cc76e262cf6eb3afe0a7e1eeb22df8ae62f/alibabacloud_dypnsapi20170525-3.0.0-py3-none-any.whl", hash = "sha256:2df7a2f2cae6e3342249805ef8b459c82c19bebbf6add42801a0371883a54083" },
+]
+
+[[package]]
+name = "alibabacloud-gateway-pop"
+version = "0.1.7"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "alibabacloud-credentials" },
+    { name = "alibabacloud-gateway-spi" },
+    { name = "darabonba-core" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/b5/30/fa278edeeb3874d806faa216fb4389c4808c327785d00f2baefc3a174865/alibabacloud_gateway_pop-0.1.7.tar.gz", hash = "sha256:6ea867666ecc99c4cfaedbbfa68540cf10ad311f283a7a6e5221425a4693ea59" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/2c/5a/ec0a657da04363b27ddcc3b79fece257aac289eed23a91aad39f49fca0a6/alibabacloud_gateway_pop-0.1.7-py3-none-any.whl", hash = "sha256:4cdbb55efccaa55aee9c02d7552d18a602944f38a95b1a747bef0cf5ccd2e34c" },
+]
+
+[[package]]
+name = "alibabacloud-gateway-spi"
+version = "0.0.4"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "alibabacloud-credentials" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/cd/67/7cd36a36bf0ec53efd3fe31eaf398713f375b7b1cdcd32c51b6c0fdc09e2/alibabacloud_gateway_spi-0.0.4.tar.gz", hash = "sha256:73d6e20d65b54eed26d89c19640d3a7572e18c45ecada627f806f5dbe8ed2130" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/45/85/81170c45e9d1240736f9776a1c690b958c975509381221b5f8d960b5376d/alibabacloud_gateway_spi-0.0.4-py3-none-any.whl", hash = "sha256:0d5256e95d8719da8ec9611b7ffbb12c2d26fdf7ce52c8f64e4e06350731e893" },
+]
+
+[[package]]
 name = "alibabacloud-oss-v2"
 version = "1.4.1"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
@@ -107,6 +180,53 @@ dependencies = [
 ]
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/91/f9/25db81a42ae5e19a4a3064a9a10df608b23df15250a7e94799cf6f72d482/alibabacloud_oss_v2-1.4.1-py3-none-any.whl", hash = "sha256:7d13702de8e5ffdcedbbe5a646e879570e392d04daba307b0d37422629a0425d" },
+]
+
+[[package]]
+name = "alibabacloud-tea"
+version = "0.4.3"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "requests" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/9a/7d/b22cb9a0d4f396ee0f3f9d7f26b76b9ed93d4101add7867a2c87ed2534f5/alibabacloud-tea-0.4.3.tar.gz", hash = "sha256:ec8053d0aa8d43ebe1deb632d5c5404339b39ec9a18a0707d57765838418504a" }
+
+[[package]]
+name = "alibabacloud-tea-console"
+version = "0.0.1"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "alibabacloud-tea" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ff/09/967d26ececf2349e65585a7b1fc7b7c94cb360d5430f1ebe442b71c0a2b0/alibabacloud_tea_console-0.0.1.tar.gz", hash = "sha256:187c18938ad8e45c7d2a3d058058b07419dd095e82bf1dc93ee2f34ba310f8b9" }
+
+[[package]]
+name = "alibabacloud-tea-openapi"
+version = "0.4.8"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "alibabacloud-credentials" },
+    { name = "alibabacloud-gateway-spi" },
+    { name = "alibabacloud-tea-util" },
+    { name = "cryptography" },
+    { name = "darabonba-core" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/13/dc/03e707757ceb417a5311e8ccac845e5a512ae2763a585386ae56805472a3/alibabacloud_tea_openapi-0.4.8.tar.gz", hash = "sha256:07a7a639fa011b5b077139a27441e6a2c2d0e94c39ecc1745096e6140f6eae48" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/fb/3d/a19ac98deec90b2db4ad6f78ad9354817263bf9dae206dd59beb4d0a1fe8/alibabacloud_tea_openapi-0.4.8-py3-none-any.whl", hash = "sha256:fc137a4602a12caadc251c18051d5d4b9a96c8c0f412e4ac3d1875d4679ade78" },
+]
+
+[[package]]
+name = "alibabacloud-tea-util"
+version = "0.3.15"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "alibabacloud-tea" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/01/22/d3ce00317d9ba963bcc48234210bd718c42425267ecb05881cbb189b1c76/alibabacloud_tea_util-0.3.15.tar.gz", hash = "sha256:79f78e596f6be03fb9565e34ac45420f3730e52888376cc9713bd07432a4c6cc" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/6b/29/6d05604c74f3b1326c317727c532e9054f56dca5299ff5b645f73425680d/alibabacloud_tea_util-0.3.15-py3-none-any.whl", hash = "sha256:afb3dd8ad5cd2f93804258fbbac4360c050462100499269795ea055c1644e193" },
 ]
 
 [[package]]
@@ -137,6 +257,18 @@ dependencies = [
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl", hash = "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026" },
+]
+
+[[package]]
+name = "apscheduler"
+version = "3.11.3"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "tzlocal" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/8c/6b/eeff360196bb20b312c9e762a820fd1b2c6d809466c755ef57863478e454/apscheduler-3.11.3.tar.gz", hash = "sha256:cd2fcc9330039a81a5893472ad49facf23a6d5604cbe1d918c835c6de7834d5a" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/42/c9/8638db32514dbb9157b3d82680c6faea89283523edf9ed2415ea3884f2ae/apscheduler-3.11.3-py3-none-any.whl", hash = "sha256:bbeb2ec02d23d3c06a6c07ed7f0f3939ada6680eb121fae809a69bb42c537a30" },
 ]
 
 [[package]]
@@ -386,6 +518,22 @@ wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/10/bf/8d6ebc7dded797bd0f0160d52188021211f011a2b164ef0ae1dac4587465/cryptography-50.0.2-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:7a8701d6b584d76e909e3d305b7d126b41439876a5aaf76cddc67fc230eafa2e" },
     { url = "https://mirrors.aliyun.com/pypi/packages/d4/aa/f3f6e0de7e6253b8baa8b2d8fb9d50924fa75cee3d4624bd4bc1208ee923/cryptography-50.0.2-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:ce47f66801c20ec6c6632453bb5960fe38939e9306970b48b3a5a26de7745d94" },
     { url = "https://mirrors.aliyun.com/pypi/packages/f6/b6/a1faf3a27ae9405fb34b1713cc73b2d8a26b04d5c561578fa2e6ef3e5bb9/cryptography-50.0.2-cp39-abi3-win_amd64.whl", hash = "sha256:4e81d95e5bafc2d6e34e4bed780e53e4d5b9a2f928573428aa4d35fbec1eb0de" },
+]
+
+[[package]]
+name = "darabonba-core"
+version = "1.0.11"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "alibabacloud-tea" },
+    { name = "requests" },
+    { name = "urllib3" },
+    { name = "websocket-client" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/8d/f6/26fa861f74a6a46935db8be82f8bfdbc0d94b5d15a384290ac8a70da5d7b/darabonba_core-1.0.11.tar.gz", hash = "sha256:8ffd2577ebd85415c0f62ae695da7787c13daf8038588b519e95e782ce259183" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/32/f7/5bb8915648935a93e26ec62b4e385979073d5a3e32f3438c86ccd31bf29f/darabonba_core-1.0.11-py3-none-any.whl", hash = "sha256:260f8e56f6969e667975d8482a61305997e9799e2a2d7a72f035a1431593dd46" },
 ]
 
 [[package]]
@@ -1181,7 +1329,10 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "alibabacloud-credentials" },
+    { name = "alibabacloud-dypnsapi20170525" },
     { name = "alibabacloud-oss-v2" },
+    { name = "alibabacloud-tea-console" },
     { name = "asyncpg" },
     { name = "bcrypt" },
     { name = "dashscope" },
@@ -1206,7 +1357,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
+    { name = "alibabacloud-credentials", specifier = ">=1.0.12" },
+    { name = "alibabacloud-dypnsapi20170525", specifier = ">=3.0.0" },
     { name = "alibabacloud-oss-v2", specifier = ">=1.4.1" },
+    { name = "alibabacloud-tea-console", specifier = ">=0.0.1" },
     { name = "asyncpg", specifier = ">=0.32.0" },
     { name = "bcrypt", specifier = "==4.0.1" },
     { name = "dashscope", specifier = ">=2.1.2" },
@@ -1356,6 +1510,27 @@ dependencies = [
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz", hash = "sha256:7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl", hash = "sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39" },
+]
+
+[[package]]
+name = "tzdata"
+version = "2026.6"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec" },
+]
+
+[[package]]
+name = "tzlocal"
+version = "5.4.5"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
+dependencies = [
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/d8/89/2bd035df331499589fc92e59375c17c6cea6a500453b2c5f6a6ec9572825/tzlocal-5.4.5.tar.gz", hash = "sha256:ba976898bad27945178c9ca25c222c19e322b30c10342b9f40b46714f70d2d5f" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/7b/c1/9be4e1a8a30db8729a86628073910e56f85aaf8a659e053f376a2e6ea5a8/tzlocal-5.4.5-py3-none-any.whl", hash = "sha256:ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454" },
 ]
 
 [[package]]

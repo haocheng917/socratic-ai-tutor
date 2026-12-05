@@ -60,10 +60,15 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    username: Mapped[str] = mapped_column(
-        String, unique=True, index=True, nullable=False
+    phone_number: Mapped[str] = mapped_column(
+        String(20),
+        unique=True,
+        nullable=False,
     )
-    password: Mapped[str] = mapped_column(String, nullable=False)
+    username: Mapped[str] = mapped_column(
+        String, unique=True, nullable=True
+    )
+    password: Mapped[str] = mapped_column(String, nullable=True)
 
     membership_plan: Mapped[str] = mapped_column(
         String, nullable=False, default="free"

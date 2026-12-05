@@ -21,9 +21,15 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
-    async def create_user(db: AsyncSession, username: str, hashed_password: str):
-        user = User(username=username, password=hashed_password)
+    async def get_user_by_phone_number(db: AsyncSession, username: str):
+        result = await db.execute(select(User).where(User.username == username))
+        return result.scalar_one_or_none()
+
+    @staticmethod
+    async def create_user(db: AsyncSession, phone_number: str, username: str | None = None, hashed_password: str | None = None):
+        user = User(phone_number=phone_number,
+                    username=username, password=hashed_password)
         db.add(user)
         await db.flush()
         await db.commit()
-        return user.id
+        return user

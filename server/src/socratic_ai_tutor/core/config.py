@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
 
+    SMS_ACCESS_KEY_ID: str
+    SMS_ACCESS_KEY_SECRET: str
+
     # OSS expiration
     OSS_EXPIRE_DAYS: int = 7
 

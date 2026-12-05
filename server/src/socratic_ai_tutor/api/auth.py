@@ -35,6 +35,7 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
 async def get_me(user: User = Depends(get_current_user)):
     return {
         "id": user.id,
+        "phone_number": user.phone_number,
         "username": user.username,
         "membership_plan": user.membership_plan,
         "effective_membership": get_effective_membership(user),
