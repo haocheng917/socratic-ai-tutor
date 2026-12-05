@@ -7,13 +7,17 @@ from socratic_ai_tutor.repository.user import UserRepository
 from socratic_ai_tutor.services import aliyun_sms
 
 
-async def login(username: str, password: str, db: AsyncSession):
-    user = await UserRepository.get_user_by_name(db, username)
+async def login(identifier: str, password: str, db: AsyncSession):
+    user = await UserRepository.get_user_by_name(db, identifier)
+
+    if not user:
+        user = await UserRepository.get_user_by_phone_number(db, identifier)
 
     if not user or user.password is None or not verify_password(password, user.password):
         raise ValueError("用户名或密码错误")
 
     return create_access_token(user.id)
+
 
 async def login_or_register_by_phone(phone_number: str, varify_code: str, db: AsyncSession):
     if not aliyun_sms.check_verify_code(phone_number, varify_code):
@@ -23,7 +27,7 @@ async def login_or_register_by_phone(phone_number: str, varify_code: str, db: As
         user = await UserRepository.create_user(db, phone_number=phone_number)
 
     need_profile_setup = (user.password is None)
-    
+
     return {'access_token': create_access_token(user.id), 'need_profile_setup': need_profile_setup}
 
 
@@ -43,8 +47,9 @@ async def change_password(
     user.password = get_password_hash(new_password)
     await db.commit()
 
+
 async def change_username(
-    user: User, 
+    user: User,
     new_username: str,
     db: AsyncSession
 ):

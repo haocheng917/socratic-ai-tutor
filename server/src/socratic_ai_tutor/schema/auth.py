@@ -1,3 +1,6 @@
+import re
+from pydantic import AfterValidator
+from typing import Annotated
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,9 +13,14 @@ class UserRegister(BaseModel):
                           description="密码长度8-32位")
 
 
-class UserLogin(BaseModel):
-    username: str
+class UserLoginByPassword(BaseModel):
+    identifier: str
     password: str
+
+
+class UserLoginByPhone(BaseModel):
+    phone_number: str
+    varify_code: str
 
 
 class UserQuota(BaseModel):
@@ -25,6 +33,7 @@ class UserQuota(BaseModel):
 
 class UserMe(BaseModel):
     id: int
+    phone_number: str
     username: str
     membership_plan: str
     effective_membership: str
@@ -32,3 +41,29 @@ class UserMe(BaseModel):
     quota: UserQuota
 
     model_config = ConfigDict(from_attributes=True)
+
+
+def validate_phone_number(value: str) -> str:
+    if not re.fullmatch(r"1[3-9]\d{9}", value):
+        raise ValueError("手机号格式不正确")
+
+    return value
+
+
+PhoneNumber = Annotated[str, AfterValidator(validate_phone_number)]
+
+
+class SendVarfiyCodeRequest(BaseModel):
+    phone_number: PhoneNumber
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str = Field(..., min_length=8, max_length=32,
+                              description="密码长度8-32位")
+    new_password: str = Field(..., min_length=8, max_length=32,
+                              description="密码长度8-32位")
+
+
+class ChangeUsernameRequest(BaseModel):
+    new_username: str = Field(..., min_length=3, max_length=20,
+                              description="用户名长度3-20位")

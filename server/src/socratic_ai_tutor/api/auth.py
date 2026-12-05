@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.core.database import get_db
 from socratic_ai_tutor.models import User
-from socratic_ai_tutor.schema.auth import UserLogin, UserMe, UserRegister
+from socratic_ai_tutor.schema.auth import *
+from socratic_ai_tutor.services import aliyun_sms
 from ..services import auth
 from ..services.membership import get_conversation_quota, get_effective_membership
 
@@ -13,20 +14,18 @@ from ..services.membership import get_conversation_quota, get_effective_membersh
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
-@router.post('/register')
-async def register(data: UserRegister, db: AsyncSession = Depends(get_db)):
+@router.post("/password-login")
+async def login_by_password(data: UserLoginByPassword, db: AsyncSession = Depends(get_db)):
     try:
-        token = await auth.register(data.username, data.password, db)
-        return {"message": "注册成功", "access_token": token}
+        return await auth.login(data.identifier, data.password, db)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/login")
-async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
+@router.post("/phone-login")
+async def login_by_phone(data: UserLoginByPhone, db: AsyncSession = Depends(get_db)):
     try:
-        token = await auth.login(data.username, data.password, db)
-        return {"access_token": token}
+        return await auth.login_or_register_by_phone(data.phone_number, data.varify_code, db)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -42,3 +41,29 @@ async def get_me(user: User = Depends(get_current_user)):
         "membership_expire_at": user.membership_expire_at,
         "quota": get_conversation_quota(user),
     }
+
+
+@router.post('/send-code')
+async def send_varify_code(req: SendVarfiyCodeRequest):
+    await aliyun_sms.send_verify_code(req.phone_number)
+
+
+@router.patch('/password')
+async def change_password(
+    req: ChangePasswordRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        return await auth.change_password(user, req.old_password, req.new_password, db)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.patch('/username')
+async def change_username(
+    req: ChangeUsernameRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    return await auth.change_username(user, req.new_username, db)

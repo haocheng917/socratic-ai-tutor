@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
 
+    # SMS
     SMS_ACCESS_KEY_ID: str
     SMS_ACCESS_KEY_SECRET: str
 
@@ -38,4 +39,5 @@ class Settings(BaseSettings):
     def REDIS_TTL_SECONDS(self) -> int:
         return self.OSS_EXPIRE_SECONDS - 3600
 
-settings = Settings() # type: ignore
+
+settings = Settings()  # type: ignore
