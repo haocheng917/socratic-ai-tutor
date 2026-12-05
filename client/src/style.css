@@ -404,13 +404,20 @@ label:focus-visible {
 
 .drawer-user {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 11px;
   margin-bottom: 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface-soft);
+}
+
+.drawer-user-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .drawer-user.is-loading {
@@ -478,19 +485,19 @@ label:focus-visible {
 
 .drawer-user-level {
   color: var(--muted-soft);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.5;
 }
 
 .drawer-user-plan {
   display: inline-flex;
   align-items: center;
-  height: 18px;
+  height: 19px;
   padding: 0 7px;
   border-radius: 999px;
   background: #f1f2ef;
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -516,9 +523,8 @@ label:focus-visible {
 .drawer-user-quota {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   width: 100%;
-  margin-top: 3px;
 }
 
 .drawer-user-quota-line {
@@ -527,8 +533,8 @@ label:focus-visible {
   justify-content: space-between;
   gap: 8px;
   color: var(--muted-soft);
-  font-size: 9.5px;
-  line-height: 1.35;
+  font-size: 10.5px;
+  line-height: 1.4;
 }
 
 .drawer-user-quota-value {
@@ -538,7 +544,7 @@ label:focus-visible {
 }
 
 .drawer-user-quota-track {
-  height: 4px;
+  height: 5px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--line);
@@ -568,45 +574,37 @@ label:focus-visible {
   text-underline-offset: 2px;
 }
 
-/* ---------- 侧栏底部：退出登录 ---------- */
-.drawer-footer {
-  flex: none;
-  padding-top: 10px;
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.drawer-logout {
-  display: flex;
+/* ---------- 个人框右侧：退出登录 ---------- */
+.drawer-user-logout {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--danger);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  text-align: left;
+  line-height: 1;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.drawer-logout svg {
+.drawer-user-logout svg {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
-.drawer-logout:hover {
+.drawer-user-logout:hover {
   border-color: #ecd4d0;
   background: #fdf6f4;
-  color: var(--danger);
+  color: var(--danger-strong);
 }
 
-.drawer-logout:active {
+.drawer-user-logout:active {
   color: var(--danger-strong);
 }
 

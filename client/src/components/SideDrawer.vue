@@ -164,39 +164,63 @@ watch(isOpen, (open) => {
       </header>
 
       <div v-if="isUserLoading" class="drawer-user is-loading" aria-live="polite">
-        <span class="drawer-user-avatar">…</span>
-        <div class="drawer-user-copy">
-          <strong class="drawer-user-name">加载中…</strong>
-          <span class="drawer-user-expire">正在获取用户信息</span>
+        <div class="drawer-user-main">
+          <span class="drawer-user-avatar">…</span>
+          <div class="drawer-user-copy">
+            <strong class="drawer-user-name">加载中…</strong>
+            <span class="drawer-user-expire">正在获取用户信息</span>
+          </div>
         </div>
       </div>
 
       <div v-else-if="user" class="drawer-user" :class="`plan-${effectivePlan}`">
-        <span class="drawer-user-avatar">{{ userInitial }}</span>
-        <div class="drawer-user-copy">
-          <strong class="drawer-user-name" :title="user.username">{{ user.username }}</strong>
-          <span class="drawer-user-plan-line">
-            <span class="drawer-user-level">会员等级</span>
-            <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
-          </span>
-          <span v-if="expireText" class="drawer-user-expire">{{ expireText }}</span>
-          <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
-            <div class="drawer-user-quota-line">
-              <span>{{ quotaLabel }}</span>
-              <span class="drawer-user-quota-value">已用 {{ quota.used }} / {{ quota.limit }}</span>
-            </div>
-            <div class="drawer-user-quota-track" :class="{ exhausted: quotaExhausted }">
-              <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
-            </div>
+        <div class="drawer-user-main">
+          <span class="drawer-user-avatar">{{ userInitial }}</span>
+          <div class="drawer-user-copy">
+            <strong class="drawer-user-name" :title="user.username">{{ user.username }}</strong>
+            <span class="drawer-user-plan-line">
+              <span class="drawer-user-level">会员等级</span>
+              <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
+            </span>
+            <span v-if="expireText" class="drawer-user-expire">{{ expireText }}</span>
+          </div>
+          <button class="drawer-user-logout" type="button" aria-label="退出登录" title="退出登录"
+            @click="emit('logout')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <path d="m16 17 5-5-5-5" />
+              <path d="M21 12H9" />
+            </svg>
+          </button>
+        </div>
+        <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
+          <div class="drawer-user-quota-line">
+            <span>{{ quotaLabel }}</span>
+            <span class="drawer-user-quota-value">已用 {{ quota.used }} / {{ quota.limit }}</span>
+          </div>
+          <div class="drawer-user-quota-track" :class="{ exhausted: quotaExhausted }">
+            <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
           </div>
         </div>
       </div>
 
       <div v-else class="drawer-user is-error" :title="userError">
-        <span class="drawer-user-avatar">!</span>
-        <div class="drawer-user-copy">
-          <strong class="drawer-user-name">用户信息加载失败</strong>
-          <button class="drawer-user-retry" type="button" @click="loadUser">重试</button>
+        <div class="drawer-user-main">
+          <span class="drawer-user-avatar">!</span>
+          <div class="drawer-user-copy">
+            <strong class="drawer-user-name">用户信息加载失败</strong>
+            <button class="drawer-user-retry" type="button" @click="loadUser">重试</button>
+          </div>
+          <button class="drawer-user-logout" type="button" aria-label="退出登录" title="退出登录"
+            @click="emit('logout')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <path d="m16 17 5-5-5-5" />
+              <path d="M21 12H9" />
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -247,18 +271,6 @@ watch(isOpen, (open) => {
             <span class="history-title">{{ conversation.title || '未命名对话' }}</span>
           </button>
         </template>
-      </div>
-
-      <div class="drawer-footer">
-        <button class="drawer-logout" type="button" @click="emit('logout')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <path d="m16 17 5-5-5-5" />
-            <path d="M21 12H9" />
-          </svg>
-          <span>退出登录</span>
-        </button>
       </div>
     </div>
   </aside>

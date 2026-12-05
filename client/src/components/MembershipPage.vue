@@ -117,6 +117,14 @@ onMounted(getPlans)
 <template>
   <div class="membership-page">
     <header class="membership-nav">
+      <button class="membership-back" type="button" aria-label="返回对话" @click="$emit('close')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+        <span>返回</span>
+      </button>
+
       <a class="membership-brand" href="/" aria-label="启问首页">
         <span class="membership-brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
@@ -131,14 +139,6 @@ onMounted(getPlans)
 
       <span class="membership-nav-divider" aria-hidden="true"></span>
       <span class="membership-nav-label">会员中心</span>
-
-      <button class="membership-back" type="button" aria-label="返回对话" @click="$emit('close')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
-        <span>返回</span>
-      </button>
     </header>
 
     <main class="membership-main">
@@ -407,6 +407,7 @@ onMounted(getPlans)
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: none;
   height: 34px;
   padding: 0 12px 0 9px;
   border: 1px solid var(--membership-line);
