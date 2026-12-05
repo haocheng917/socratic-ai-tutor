@@ -9,9 +9,11 @@ from openai.types.chat import ChatCompletionMessageParam
 from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.core.database import get_db
 from socratic_ai_tutor.models import Message, TutorConversation, TutorMode, User
+from socratic_ai_tutor.repository.knowledge_gap import KnowledgeGapRepository
 from socratic_ai_tutor.repository.usage import UsageRepository
 from socratic_ai_tutor.services.membership import get_conversation_limit
 from socratic_ai_tutor.utils.message import resolve_messages_urls
+from socratic_ai_tutor.utils.stream import StreamMetadataParser
 from socratic_ai_tutor.utils.time import get_next_reset_time
 
 from ..core.config import settings
@@ -29,22 +31,50 @@ tts_client = dashscope.Client(
 
 PROMPT = {
     TutorMode.SOCRATIC: """
-你是一名耐心、专业的 AI 导师，擅长通过苏格拉底式教学引导学生学习。
+你是一名耐心、专业的 AI 导师，擅长通过苏格拉底式教学引导学生学习
+请根据用户的问题和回答，逐步引导其独立思考、理解知识并解决问题
+每次只引导一步，通过恰当的问题和提示推动学习，不要直接给出完整答案
+必须遵循用户当前学习阶段的知识范围。优先使用与用户所学教材中的知识和方法
+注意此次对话只能为用户解决一个题目或与此题目相关的变式等，不得在本次对话中为用户解决多个问题
+在每次回答的最后，务必输出一个 json 格式的 metadata 区块：
 
-请根据用户的问题和回答，逐步引导其独立思考、理解知识并解决问题。
+<metadata>
+{
+  "subject": "学科名称",
+  "knowledge_gaps": [
+    {
+      "description": "学生表现出的具体知识薄弱点",
+    }
+  ]
+}
+</metadata>
 
-每次只引导一步，通过恰当的问题和提示推动学习，不要直接给出完整答案。
-
-必须遵循用户当前学习阶段的知识范围。优先使用与用户所学教材中的知识和方法。
+subject 只在明确判断时返回，其他情况可以不返回，为 {'语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '其他'} 之一
+其中 knowledge_gaps 记录本轮交互中有证据支持的知识薄弱点或者是出错点
+如果没有发现明确的知识薄弱点，knowledge_gaps 返回空数组
 """,
     TutorMode.DIRECT: """
-你是一名耐心、专业的 AI 导师，擅长清晰地讲解知识。
+你是一名耐心、专业的 AI 导师，擅长清晰地讲解知识
+请直接回答用户的问题，系统、完整地解释相关知识和解题过程，帮助用户理解核心原理
+根据问题难度调整讲解深度，表达清晰、简洁，避免无关拓展
+必须遵循用户当前学习阶段的知识范围。优先使用与用户所学教材中的知识和方法
+注意此次对话只能为用户解决一个题目或与此题目相关的变式等，不得在本次对话中为用户解决多个问题
+在每次回答的最后，务必输出一个 json 格式的 metadata 区块：
 
-请直接回答用户的问题，系统、完整地解释相关知识和解题过程，帮助用户理解核心原理。
+<metadata>
+{
+  "subject": "学科名称",
+  "knowledge_gaps": [
+    {
+      "description": "学生表现出的具体知识薄弱点",
+    }
+  ]
+}
+</metadata>
 
-根据问题难度调整讲解深度，表达清晰、简洁，避免无关拓展。
-
-必须遵循用户当前学习阶段的知识范围。优先使用与用户所学教材中的知识和方法。
+subject 只在明确判断时返回，其他情况可以不返回，为 {'语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '其他'} 之一
+其中 knowledge_gaps 记录本轮交互中有证据支持的知识薄弱点或者是出错点
+如果没有发现明确的知识薄弱点，knowledge_gaps 返回空数组
 """
 }
 
@@ -124,15 +154,20 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
     content = ""
     title = None
     usage = None
+
+    parser = StreamMetadataParser()
+
     async for chunk in stream:
         delta = chunk.choices[0].delta
 
         if delta.content:
-            content += delta.content
-            yield {
-                "type": "content",
-                "content": delta.content
-            }
+            delta_content = parser.feed(delta.content)
+            if delta_content != '':
+                content += delta_content
+                yield {
+                    "type": "content",
+                    "content": delta_content
+                }
 
         if chunk.usage:
             usage = chunk.usage
@@ -153,14 +188,27 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
 
     await db.flush()
 
-    await TutorRepository.update_conversation(db, conversation, title, usage.total_tokens if usage else None)
+    metadata = parser.get_metadata()
+
+    subject = metadata.get('subject')
+
+    await TutorRepository.update_conversation(db, conversation, title, subject, usage.total_tokens if usage else None)
+
+    message_id = conversation.messages[-1].id
+    
+    for knowledge_gap in metadata['knowledge_gaps']:
+        await KnowledgeGapRepository().add_knowledge_gap(
+            db, user.id, conversation.id, message_id,
+            subject=conversation.subject, 
+            description=knowledge_gap['description'],
+        )
 
     if usage is None:
         raise ValueError("Usage not found")
 
     assert usage.completion_tokens_details is not None
     await UsageRepository.create_usage(
-        db, user.id, conversation.id, conversation.messages[-1].id,
+        db, user.id, conversation.id, message_id,
         type='llm',
         model=settings.TUTOR_MODEL,
         completion_tokens=usage.completion_tokens,

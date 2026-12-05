@@ -27,9 +27,11 @@ class TutorRepository:
         return await db.get(Message, id)
 
     @staticmethod
-    async def update_conversation(db: AsyncSession, conversation: TutorConversation, title: str | None, tokens: int | None = None):
+    async def update_conversation(db: AsyncSession, conversation: TutorConversation, title: str | None, subject: str | None, tokens: int | None = None):
         if tokens:
             conversation.context_tokens = tokens
         if title:
             conversation.title = title
+        if subject:
+            conversation.subject = subject
         await db.commit()

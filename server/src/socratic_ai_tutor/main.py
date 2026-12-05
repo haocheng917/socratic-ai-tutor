@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from socratic_ai_tutor.api import auth, membership
+from socratic_ai_tutor.api import auth, membership, knowledge_gap
 from .core.database import engine
 from .models import Base
 from .api import tutor, upload
@@ -29,6 +29,7 @@ app.include_router(tutor.router)
 app.include_router(upload.router)
 app.include_router(auth.router)
 app.include_router(membership.router)
+app.include_router(knowledge_gap.router)
 
 @app.get('/')
 def root():

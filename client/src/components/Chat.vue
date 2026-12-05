@@ -72,6 +72,11 @@ function onModeKeydown(event) {
 const streamText = ref('')
 const streamingConversationId = ref(null)
 
+// 同一时刻只会有一条文字流，但上一轮的 TTS 音频可能还在后台接收。
+// 用自增 id 标记当前拥有文字展示状态的请求，避免旧请求收尾时清掉新一轮的内容
+let streamRequestSeq = 0
+let activeTextRequestId = 0
+
 // 把本轮收到的音频 chunk 合并成一个可播放的 blob URL
 function createAudioUrl(chunks, meta) {
   if (!chunks.length) return ''
@@ -266,11 +271,40 @@ function updateConversationTitle(conversationId, nextTitle) {
 // 调用 /tutor/chat，按 SSE 事件增量更新界面。
 // content 可以是纯文本，也可以是 OpenAI 多模态数组（图片）
 async function requestChat(conversationId, content) {
+  const requestId = ++streamRequestSeq
+  activeTextRequestId = requestId
   streamingConversationId.value = conversationId
   streamText.value = ''
+  isSending.value = true
+
   // 后端在文本流结束后按块下发 TTS 音频，这里先攒起来
   const audioChunks = []
   const audioMeta = { format: 'mp3', sampleRate: 22050 }
+  let assistantMessage = null
+  let textCommitted = false
+
+  // 文字流结束时立刻把回复落成正式消息并解锁输入框，
+  // 音频继续在后台接收，收完再挂到这条消息上
+  function commitText() {
+    if (textCommitted) return
+    textCommitted = true
+
+    if (streamText.value && chat.currentConversationId === conversationId) {
+      assistantMessage = {
+        role: 'assistant',
+        content: streamText.value,
+        audioUrl: '',
+      }
+      chat.messages.push(assistantMessage)
+    }
+
+    // 只有当它仍是最新一条文字流时，才清理共享的流式展示状态
+    if (activeTextRequestId === requestId) {
+      streamText.value = ''
+      streamingConversationId.value = null
+      isSending.value = false
+    }
+  }
 
   try {
     await streamChat({
@@ -287,35 +321,41 @@ async function requestChat(conversationId, content) {
       onAudioStart(meta) {
         if (meta.format) audioMeta.format = meta.format
         if (meta.sampleRate) audioMeta.sampleRate = meta.sampleRate
+        // 后端只有在文字全部输出后才会下发音频，此时即可继续发送下一条
+        commitText()
       },
       onAudio(base64) {
         audioChunks.push(base64ToBytes(base64))
       },
     })
 
-    // 流结束后后端已把这一轮写入数据库，本地同步落一条完整消息
-    if (streamText.value && chat.currentConversationId === conversationId) {
-      const message = {
-        role: 'assistant',
-        content: streamText.value,
-        audioUrl: createAudioUrl(audioChunks, audioMeta),
-      }
-      chat.messages.push(message)
+    // 没有 TTS 时也要保证文字已经落成正式消息
+    commitText()
 
-      // 自动朗读：AudioContext 在用户点发送时已经解锁，这里直接播放
-      if (autoRead.value && message.audioUrl) {
-        playAudio(message)
+    // 音频收完后挂到这条消息上，再按需自动朗读
+    if (assistantMessage && chat.currentConversationId === conversationId && audioChunks.length) {
+      assistantMessage.audioUrl = createAudioUrl(audioChunks, audioMeta)
+      if (autoRead.value && assistantMessage.audioUrl) {
+        playAudio(assistantMessage)
       }
     }
   } catch (error) {
+    const wasCommitted = textCommitted
     // 流中断时保留已收到的部分内容，避免已显示的内容突然消失
-    if (streamText.value && chat.currentConversationId === conversationId) {
-      chat.messages.push({ role: 'assistant', content: streamText.value })
+    commitText()
+
+    // 文字已经完整输出，只是后续音频失败：不再提示“消息没发出去”
+    if (wasCommitted) {
+      console.warn('回复音频生成失败：', error)
+      return
     }
     throw error
   } finally {
-    streamText.value = ''
-    streamingConversationId.value = null
+    if (activeTextRequestId === requestId && !textCommitted) {
+      streamText.value = ''
+      streamingConversationId.value = null
+      isSending.value = false
+    }
   }
 }
 
@@ -375,6 +415,7 @@ async function onFileSelect(event) {
   sendError.value = ''
 
   let conversationId = null
+  let requestStarted = false
 
   try {
     // 先压缩再上传，避免大图走 frp 时超过网关超时
@@ -416,6 +457,7 @@ async function onFileSelect(event) {
 
     // 3. 图片作为第一轮用户消息发给 /tutor/chat，流式接收第一次引导
     //    后端按 img.key 存库，读取历史时再换成可访问的 URL
+    requestStarted = true
     await requestChat(conversationId, [
       {
         "type": "image_url",
@@ -433,8 +475,11 @@ async function onFileSelect(event) {
       // 会话已创建，留在对话页用输入框上方的错误条提示
       sendError.value = message
     }
-  } finally {
-    isSending.value = false
+    // requestChat 内部会在文字输出结束时自己重置 isSending，
+    // 只有请求还没真正开始时才需要在这里恢复
+    if (!requestStarted) {
+      isSending.value = false
+    }
   }
 }
 
@@ -462,8 +507,6 @@ async function onSend() {
   } catch (error) {
     console.error('发送失败：', error)
     sendError.value = toErrorMessage(error, '发送失败，请稍后重试')
-  } finally {
-    isSending.value = false
   }
 }
 

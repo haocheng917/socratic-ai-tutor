@@ -94,6 +94,14 @@ label:focus-visible {
   position: relative;
 }
 
+/* 对话界面：和知识薄弱点页共用右侧主区域，切换时保留聊天状态 */
+.chat-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* ---------- 顶栏 ---------- */
 .top-bar {
   position: relative;
@@ -249,7 +257,50 @@ label:focus-visible {
   justify-content: center;
   width: 100%;
   height: 38px;
+  margin: 0 0 8px;
+}
+
+/* ---------- 知识薄弱点入口（侧栏，会员按钮下方） ---------- */
+.drawer-gaps-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  width: 100%;
+  height: 38px;
   margin: 0 0 18px;
+  padding: 0 12px;
+  border: 1px solid #d7e3db;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fbfdfc 0%, #eef4f0 100%);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.drawer-gaps-btn svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+.drawer-gaps-btn:hover {
+  border-color: #b7d2c3;
+  background: linear-gradient(180deg, #f3f9f5 0%, #e3efe8 100%);
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.drawer-gaps-btn:active {
+  transform: translateY(0);
+}
+
+.drawer-gaps-btn:focus-visible {
+  outline-color: rgba(47, 107, 87, 0.45);
 }
 
 @keyframes membership-entry-shine {

@@ -9,7 +9,7 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const isOpen = defineModel()
 const conversations = defineModel('conversations')
 const props = defineProps(['token'])
-const emit = defineEmits(['openMembershipPage', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'selectConversation', 'logout'])
 const chat = useChatStore()
 
 const PLAN_LABELS = {
@@ -95,6 +95,7 @@ async function loadUser() {
 
 function selectConversation(id, conversationTitle) {
   chat.selectConversation(id, conversationTitle)
+  emit('selectConversation', id)
   if (window.innerWidth <= 900) {
     isOpen.value = false
   }
@@ -205,6 +206,15 @@ watch(isOpen, (open) => {
           <path d="M4 18h16M5 8l4 3 3-5 3 5 4-3-2 8H7L5 8Z" />
         </svg>
         <span>升级会员</span>
+      </button>
+
+      <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.4 1 1.1 1 1.9V17h5.2v-1.3c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z" />
+          <path d="M9.5 20.5h5" />
+        </svg>
+        <span>知识薄弱点</span>
       </button>
 
       <div class="drawer-section-head">

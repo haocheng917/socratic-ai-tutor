@@ -23,6 +23,7 @@ class TutorConversation(Base):
     __tablename__ = "tutor_conversations"
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str | None] = mapped_column(String, nullable=True)
+    subject: Mapped[str | None] = mapped_column(String, nullable=True)
     messages: Mapped[list["Message"]] = relationship(
         back_populates='conversation'
     )
@@ -76,6 +77,9 @@ class User(Base):
         back_populates="user"
     )
     orders: Mapped[list["Order"]] = relationship(
+        back_populates="user"
+    )
+    knowledge_gaps: Mapped[list["KnowledgeGap"]] = relationship(
         back_populates="user"
     )
 
@@ -148,13 +152,15 @@ class Usage(Base):
     model: Mapped[str] = mapped_column(String)
 
     prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    prompt_cache_hit_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prompt_cache_hit_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True)
     prompt_cache_miss_tokens: Mapped[int | None] = mapped_column(
         Integer, nullable=True)
-    
+
     completion_tokens: Mapped[int | None] = mapped_column(
         Integer, nullable=True)
-    reasoning_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reasoning_tokens: Mapped[int | None] = mapped_column(
+        Integer, nullable=True)
 
     total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
@@ -169,4 +175,41 @@ class Usage(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now()
+    )
+
+class KnowledgeGap(Base):
+    __tablename__ = 'knowledge_gaps'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        index=True
+    )
+    occurrences: Mapped[list["KnowledgeGapOccurrence"]] = relationship(
+        back_populates="knowledge_gap"
+    )
+    subject: Mapped[str] = mapped_column(String)
+
+    description: Mapped[str] = mapped_column(String, nullable=False)
+
+    user: Mapped["User"] = relationship(
+        back_populates="knowledge_gaps"
+    )
+
+class KnowledgeGapOccurrence(Base):
+    __tablename__ = 'knowledge_gap_occurrences'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    knowledge_gap_id: Mapped[int] = mapped_column(
+        ForeignKey("knowledge_gaps.id")
+    )
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("tutor_conversations.id")
+    )
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("messages.id")
+    )
+
+    knowledge_gap: Mapped["KnowledgeGap"] = relationship(
+        back_populates="occurrences"
     )
