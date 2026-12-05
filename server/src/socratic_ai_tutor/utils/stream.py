@@ -12,7 +12,6 @@ class StreamMetadataParser:
 
     def feed(self, content: str) -> str:
         res = ""
-        print(content)
         for c in content:
             if self.in_metadata:
                 if c == self.END[self.p + 1]:
@@ -50,7 +49,6 @@ class StreamMetadataParser:
 
     def get_metadata(self) -> dict:
         if self.metadata:
-            print("metadata:", repr(self.metadata))
             return json.loads(self.metadata)
         else:
             return {'knowledge_gaps': []}

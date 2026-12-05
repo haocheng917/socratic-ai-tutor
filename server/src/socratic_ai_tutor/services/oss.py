@@ -32,12 +32,10 @@ class StorageService:
     @staticmethod
     def create_presign(key: str):
         try:
-            print(f'Key: {key}')
             presign_result = client.presign(
                 oss.GetObjectRequest(bucket=settings.OSS_BUCKET, key=key),
                 expires=datetime.timedelta(seconds=settings.OSS_EXPIRE_SECONDS)
             )
-            print(presign_result)
             return presign_result.url
         except Exception as e:
             raise Exception(f"签名失败: {e}")
@@ -49,7 +47,6 @@ class StorageService:
         try:
             cached_url = redis_client.get(cache_key)
             if cached_url:
-                print(f"命中 Redis 缓存: {key}")
                 return cached_url
         except Exception as e:
             pass

@@ -101,19 +101,6 @@ async def check_conversation_quota(
 
 
 async def start(user: User, tutor_mode: TutorMode, db: AsyncSession):
-
-    import sys
-    for name, module in sys.modules.items():
-        if name.endswith("socratic_ai_tutor.models"):
-            print(name, module.__file__, id(module))
-
-    print("TutorConversation:", TutorConversation)
-    print("Message relationship:", Message.conversation.property.mapper.class_)
-    print(
-        "Same class:",
-        TutorConversation is Message.conversation.property.mapper.class_
-    )
-
     conversation = await TutorRepository.create_conversation(db, user.id, tutor_mode)
     conversation.messages.append(
         Message(
