@@ -21,8 +21,8 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
-    async def get_user_by_phone_number(db: AsyncSession, username: str):
-        result = await db.execute(select(User).where(User.username == username))
+    async def get_user_by_phone_number(db: AsyncSession, phone_number: str):
+        result = await db.execute(select(User).where(User.phone_number == phone_number))
         return result.scalar_one_or_none()
 
     @staticmethod
