@@ -26,9 +26,10 @@ async def login_or_register_by_phone(phone_number: str, varify_code: str, db: As
     if user is None:
         user = await UserRepository.create_user(db, phone_number=phone_number)
 
-    need_profile_setup = (user.password is None)
+    need_password_setup = (user.password is None)
+    need_username_setup = (user.username is None)
 
-    return {'access_token': create_access_token(user.id), 'need_profile_setup': need_profile_setup}
+    return {'access_token': create_access_token(user.id), 'need_password_setup': need_password_setup, 'need_username_setup': need_username_setup}
 
 
 async def change_password(
