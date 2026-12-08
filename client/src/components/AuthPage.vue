@@ -1,27 +1,52 @@
 <!--
-  登录 / 注册页（纯 UI，无业务逻辑）
-  - 表单请自行绑定 v-model 与 @submit.prevent="..."
-  - 登录 / 注册切换由纯 CSS 的 radio + label 完成，不依赖 JS
+  登录 / 注册页
+  - 手机号 + 验证码：未注册的手机号会自动注册
+  - 手机号 / 用户名 + 密码：已有密码的账号可直接登录
+  - 登录成功后把 need_password_setup 交给上层，由上层提示用户设置密码
+  - 用户名允许为空，不提示补全
 -->
 
 <script setup>
-
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 
 const emit = defineEmits(['login-success'])
-const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const props = defineProps({
   // 父组件传来的提示，例如 token 失效后被动返回登录页
   notice: { type: String, default: '' },
 })
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
-const username = ref('')
-const password = ref('')
-const confirmPassword = ref('')
+const PHONE_PATTERN = /^1[3-9]\d{9}$/
+const CODE_COOLDOWN = 60
+
+const mode = ref('phone')
 const errorMessage = ref(props.notice)
 const isSubmitting = ref(false)
+
+const phoneNumber = ref('')
+const verifyCode = ref('')
+const identifier = ref('')
+const password = ref('')
+
+const isSendingCode = ref(false)
+const countdown = ref(0)
+let countdownTimer = null
+
+const canSendCode = computed(
+  () => countdown.value === 0 && !isSendingCode.value,
+)
+
+const sendCodeLabel = computed(() => {
+  if (countdown.value > 0) return `${countdown.value}s 后重发`
+  return isSendingCode.value ? '发送中…' : '获取验证码'
+})
+
+const submitLabel = computed(() => {
+  if (isSubmitting.value) return '登录中…'
+  return mode.value === 'phone' ? '登录 / 注册' : '登录'
+})
 
 watch(
   () => props.notice,
@@ -30,64 +55,121 @@ watch(
   },
 )
 
-async function handleLogin() {
-  if (isSubmitting.value) return
-  errorMessage.value = ''
-  isSubmitting.value = true
-  try {
-    const res = await fetchApi(`${baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        'username': username.value,
-        'password': password.value
-      })
-    })
-    if (!res.ok) {
-      throw new Error(await readError(res, '登录失败'))
-    }
-    const data = await res.json()
-    if (!data || !data.access_token) {
-      throw new Error('登录失败：服务端未返回令牌')
-    }
-    emit('login-success', data.access_token)
-  } catch (error) {
-    errorMessage.value = toErrorMessage(error, '登录失败')
-  } finally {
-    isSubmitting.value = false
+function stopCountdown() {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+    countdownTimer = null
   }
 }
 
-async function handleRegister() {
+function startCountdown() {
+  stopCountdown()
+  countdown.value = CODE_COOLDOWN
+  countdownTimer = setInterval(() => {
+    countdown.value -= 1
+    if (countdown.value <= 0) {
+      countdown.value = 0
+      stopCountdown()
+    }
+  }, 1000)
+}
+
+onBeforeUnmount(stopCountdown)
+
+function switchMode(nextMode) {
+  if (mode.value === nextMode) return
+  mode.value = nextMode
+  errorMessage.value = ''
+}
+
+async function sendCode() {
+  const phone = phoneNumber.value.trim()
+  if (!PHONE_PATTERN.test(phone)) {
+    errorMessage.value = '请输入正确的 11 位手机号'
+    return
+  }
+  if (!canSendCode.value) return
+
+  errorMessage.value = ''
+  isSendingCode.value = true
+  try {
+    const res = await fetchApi(`${baseUrl}/auth/send-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone_number: phone }),
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '发送验证码失败'))
+    }
+    startCountdown()
+  } catch (error) {
+    errorMessage.value = toErrorMessage(error, '发送验证码失败')
+  } finally {
+    isSendingCode.value = false
+  }
+}
+
+async function handleSubmit() {
   if (isSubmitting.value) return
+
+  let endpoint = ''
+  let payload = null
+  const prefix = mode.value === 'phone' ? '登录/注册失败' : '登录失败'
+
+  if (mode.value === 'phone') {
+    const phone = phoneNumber.value.trim()
+    if (!PHONE_PATTERN.test(phone)) {
+      errorMessage.value = '请输入正确的 11 位手机号'
+      return
+    }
+    if (!verifyCode.value.trim()) {
+      errorMessage.value = '请输入短信验证码'
+      return
+    }
+    endpoint = `${baseUrl}/auth/phone-login`
+    payload = { phone_number: phone, varify_code: verifyCode.value.trim() }
+  } else {
+    if (!identifier.value.trim()) {
+      errorMessage.value = '请输入手机号或用户名'
+      return
+    }
+    if (!password.value) {
+      errorMessage.value = '请输入密码'
+      return
+    }
+    if (password.value.length < 8 || password.value.length > 32) {
+      errorMessage.value = '密码长度应为 8–32 位'
+      return
+    }
+    endpoint = `${baseUrl}/auth/password-login`
+    payload = { identifier: identifier.value.trim(), password: password.value }
+  }
+
   errorMessage.value = ''
   isSubmitting.value = true
   try {
-    if (password.value !== confirmPassword.value) {
-      throw new Error('两次密码不一致')
-    }
-    const res = await fetchApi(`${baseUrl}/auth/register`, {
+    const res = await fetchApi(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        'username': username.value,
-        'password': password.value
-      })
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     })
     if (!res.ok) {
-      throw new Error(await readError(res, '注册失败'))
+      throw new Error(await readError(res, prefix))
     }
     const data = await res.json()
-    if (!data || !data.access_token) {
-      throw new Error('注册失败：服务端未返回令牌')
+    // 密码登录接口返回的是纯 token 字符串，手机号登录返回带标记的对象
+    const token = typeof data === 'string' ? data : data?.access_token
+    if (!token) {
+      throw new Error('登录失败：服务端未返回令牌')
     }
-    emit('login-success', data.access_token)
+    emit('login-success', {
+      token,
+      needPasswordSetup: typeof data === 'object' && data !== null
+        ? Boolean(data.need_password_setup)
+        : false,
+    })
   } catch (error) {
-    errorMessage.value = toErrorMessage(error, '注册失败')
+    errorMessage.value = toErrorMessage(error, prefix)
   } finally {
     isSubmitting.value = false
   }
@@ -117,79 +199,78 @@ async function handleRegister() {
       </section>
 
       <section class="auth-panel" aria-label="账号登录与注册">
-        <input class="auth-tab-input" type="radio" name="auth-mode" id="auth-mode-login" checked />
-        <input class="auth-tab-input" type="radio" name="auth-mode" id="auth-mode-register" />
-
-        <div class="auth-tabs">
-          <label for="auth-mode-login" @click="errorMessage = ''">登录</label>
-          <label for="auth-mode-register" @click="errorMessage = ''">注册</label>
+        <div class="auth-tabs" role="tablist" aria-label="登录方式">
+          <button class="auth-tab" :class="{ 'is-active': mode === 'phone' }" type="button" role="tab"
+            :aria-selected="mode === 'phone'" @click="switchMode('phone')">
+            手机号登录 / 注册
+          </button>
+          <button class="auth-tab" :class="{ 'is-active': mode === 'password' }" type="button" role="tab"
+            :aria-selected="mode === 'password'" @click="switchMode('password')">
+            密码登录
+          </button>
         </div>
 
-        <!-- 登录表单：绑定 @submit.prevent="handleLogin" -->
-        <form class="auth-form auth-form--login" @submit.prevent="handleLogin">
-          <header class="auth-head">
-            <h2 class="auth-title">欢迎回来</h2>
-            <p class="auth-subtitle">登录后继续你的学习旅程。</p>
-          </header>
+        <header class="auth-head">
+          <h2 class="auth-title">{{ mode === 'phone' ? '手机号登录 / 注册' : '密码登录' }}</h2>
+          <p class="auth-subtitle">
+            {{ mode === 'phone' ? '未注册的手机号验证后将自动创建账号。' : '使用手机号或用户名 + 密码登录。' }}
+          </p>
+        </header>
 
+        <!-- 手机号 + 验证码 -->
+        <form v-if="mode === 'phone'" class="auth-form" @submit.prevent="handleSubmit">
           <ErrorNotice v-if="errorMessage" title="" :message="errorMessage" @dismiss="errorMessage = ''" />
 
           <div class="auth-field">
-            <label for="login-username">用户名</label>
-            <input v-model="username" class="auth-input" id="login-username" name="username" type="text"
-              placeholder="请输入用户名" autocomplete="username" required />
+            <label for="login-phone">手机号</label>
+            <input v-model="phoneNumber" class="auth-input" id="login-phone" name="phone" type="tel" inputmode="numeric"
+              maxlength="11" placeholder="请输入 11 位手机号" autocomplete="tel" required />
+          </div>
+
+          <div class="auth-field">
+            <label for="login-code">验证码</label>
+            <div class="auth-code-row">
+              <input v-model="verifyCode" class="auth-input" id="login-code" name="verifyCode" type="text"
+                inputmode="numeric" maxlength="6" placeholder="6 位短信验证码" autocomplete="one-time-code" required />
+              <button class="auth-send-code" type="button" :disabled="!canSendCode" @click="sendCode">
+                {{ sendCodeLabel }}
+              </button>
+            </div>
+            <p class="auth-hint">验证码 5 分钟内有效；未注册的手机号将自动注册。</p>
+          </div>
+
+          <button class="auth-submit" type="submit" :disabled="isSubmitting">
+            {{ submitLabel }}
+          </button>
+
+          <p class="auth-switch">
+            已有密码？<button class="auth-link" type="button" @click="switchMode('password')">使用密码登录</button>
+          </p>
+        </form>
+
+        <!-- 手机号 / 用户名 + 密码 -->
+        <form v-else class="auth-form" @submit.prevent="handleSubmit">
+          <ErrorNotice v-if="errorMessage" title="" :message="errorMessage" @dismiss="errorMessage = ''" />
+
+          <div class="auth-field">
+            <label for="login-identifier">手机号 / 用户名</label>
+            <input v-model="identifier" class="auth-input" id="login-identifier" name="identifier" type="text"
+              placeholder="请输入手机号或用户名" autocomplete="username" required />
           </div>
 
           <div class="auth-field">
             <label for="login-password">密码</label>
             <input v-model="password" class="auth-input" id="login-password" name="password" type="password"
-              placeholder="请输入密码" autocomplete="current-password" required />
+              placeholder="请输入密码" autocomplete="current-password" minlength="8" maxlength="32" required />
+            <p class="auth-hint">密码 8–32 位。首次使用手机号登录的用户请先用验证码登录并设置密码。</p>
           </div>
 
           <button class="auth-submit" type="submit" :disabled="isSubmitting">
-            {{ isSubmitting ? '登录中…' : '登录' }}
+            {{ submitLabel }}
           </button>
 
           <p class="auth-switch">
-            还没有账号？<label class="auth-link" for="auth-mode-register" @click="errorMessage = ''">立即注册</label>
-          </p>
-        </form>
-
-        <!-- 注册表单：绑定 @submit.prevent="handleRegister" -->
-        <form class="auth-form auth-form--register" @submit.prevent="handleRegister">
-          <header class="auth-head">
-            <h2 class="auth-title">创建账号</h2>
-            <p class="auth-subtitle">几秒钟开始你的 AI 学习之旅。</p>
-          </header>
-
-          <ErrorNotice v-if="errorMessage" title="" :message="errorMessage" @dismiss="errorMessage = ''" />
-
-          <div class="auth-field">
-            <label for="register-username">用户名</label>
-            <input v-model="username" class="auth-input" id="register-username" name="username" type="text"
-              placeholder="3–20 位字符" autocomplete="username" required minlength="3" maxlength="20" />
-          </div>
-
-          <div class="auth-field">
-            <label for="register-password">密码</label>
-            <input v-model="password" class="auth-input" id="register-password" name="password" type="password"
-              placeholder="请设置密码" autocomplete="new-password" required minlength="8" maxlength="32"
-              aria-describedby="register-password-hint" />
-            <p class="auth-hint" id="register-password-hint">8–32 位字符</p>
-          </div>
-
-          <div class="auth-field">
-            <label for="register-confirm">确认密码</label>
-            <input v-model="confirmPassword" class="auth-input" id="register-confirm" name="confirmPassword"
-              type="password" placeholder="请再次输入密码" autocomplete="new-password" required minlength="8" maxlength="32" />
-          </div>
-
-          <button class="auth-submit" type="submit" :disabled="isSubmitting">
-            {{ isSubmitting ? '创建中…' : '创建账号' }}
-          </button>
-
-          <p class="auth-switch">
-            已有账号？<label class="auth-link" for="auth-mode-login" @click="errorMessage = ''">去登录</label>
+            没有密码？<button class="auth-link" type="button" @click="switchMode('phone')">使用手机号登录 / 注册</button>
           </p>
         </form>
       </section>
@@ -244,31 +325,6 @@ async function handleRegister() {
   background: #233029;
 }
 
-.auth-brand::before,
-.auth-brand::after {
-  content: "";
-  display: none;
-  position: absolute;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  pointer-events: none;
-}
-
-.auth-brand::before {
-  width: 420px;
-  height: 420px;
-  top: -170px;
-  right: -210px;
-}
-
-.auth-brand::after {
-  width: 280px;
-  height: 280px;
-  right: -80px;
-  bottom: -150px;
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
 .auth-logo {
   position: relative;
   z-index: 1;
@@ -304,7 +360,6 @@ async function handleRegister() {
   margin-top: clamp(48px, 8vh, 84px);
 }
 
-
 .auth-tagline {
   margin: 0;
   font-size: clamp(28px, 3vw, 38px);
@@ -326,7 +381,6 @@ async function handleRegister() {
   line-height: 1.75;
 }
 
-
 /* ---------- 右侧表单区 ---------- */
 
 .auth-panel {
@@ -338,47 +392,35 @@ async function handleRegister() {
   background: #fff;
 }
 
-/* 真实 radio 只做状态机，视觉上隐藏但保留键盘焦点 */
-.auth-tab-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 .auth-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
-  margin-bottom: 30px;
+  margin-bottom: 28px;
   padding: 4px;
   border-radius: 10px;
   background: #f3f4f2;
 }
 
-.auth-tabs label {
-  padding: 10px 12px;
+.auth-tab {
+  padding: 10px 8px;
+  border: 0;
   border-radius: 9px;
+  background: transparent;
   color: var(--auth-muted);
-  font-size: 13.5px;
+  font: inherit;
+  font-size: 13px;
   font-weight: 600;
-  text-align: center;
   cursor: pointer;
   user-select: none;
   transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
 }
 
-.auth-tabs label:hover {
+.auth-tab:hover {
   color: var(--auth-accent-strong);
 }
 
-#auth-mode-login:checked~.auth-tabs label[for="auth-mode-login"],
-#auth-mode-register:checked~.auth-tabs label[for="auth-mode-register"] {
+.auth-tab.is-active {
   color: var(--auth-accent-strong);
   background: #fff;
   box-shadow:
@@ -386,21 +428,15 @@ async function handleRegister() {
     0 2px 6px -2px rgba(16, 50, 50, 0.12);
 }
 
-#auth-mode-login:focus-visible~.auth-tabs label[for="auth-mode-login"],
-#auth-mode-register:focus-visible~.auth-tabs label[for="auth-mode-register"] {
+.auth-tab:focus-visible {
   outline: 2px solid rgba(47, 107, 87, 0.55);
   outline-offset: 2px;
 }
 
 .auth-form {
-  display: none;
+  display: flex;
   flex-direction: column;
   animation: auth-fade 0.22s ease both;
-}
-
-#auth-mode-login:checked~.auth-form--login,
-#auth-mode-register:checked~.auth-form--register {
-  display: flex;
 }
 
 .auth-title {
@@ -413,29 +449,14 @@ async function handleRegister() {
 }
 
 .auth-subtitle {
-  margin: 8px 0 26px;
+  margin: 8px 0 22px;
   color: var(--auth-muted);
   font-size: 13px;
   line-height: 1.6;
 }
 
-.auth-error {
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border: 1px solid #f3d3cf;
-  border-radius: 10px;
-  background: #fff6f5;
-  color: #b44136;
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
 .auth-form .error-notice {
   margin-bottom: 16px;
-}
-
-.auth-error:empty {
-  display: none;
 }
 
 .auth-field {
@@ -483,6 +504,47 @@ async function handleRegister() {
 .auth-input:-webkit-autofill {
   -webkit-text-fill-color: var(--auth-ink);
   -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+}
+
+.auth-code-row {
+  display: flex;
+  gap: 8px;
+}
+
+.auth-code-row .auth-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.auth-send-code {
+  flex: none;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #cfe0d6;
+  border-radius: 12px;
+  background: #f4f9f6;
+  color: var(--auth-accent-strong);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+.auth-send-code:hover:not(:disabled) {
+  background: #e8f2ec;
+  border-color: #b8d4c3;
+}
+
+.auth-send-code:focus-visible {
+  outline: 2px solid rgba(47, 107, 87, 0.4);
+  outline-offset: 2px;
+}
+
+.auth-send-code:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .auth-hint {
@@ -540,7 +602,11 @@ async function handleRegister() {
 }
 
 .auth-link {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--auth-accent-strong);
+  font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
@@ -549,10 +615,6 @@ async function handleRegister() {
   color: #1c4236;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.auth-form--register .auth-submit {
-  margin-top: 6px;
 }
 
 /* ---------- 响应式 ---------- */
@@ -572,17 +634,9 @@ async function handleRegister() {
     padding: 26px 28px 24px;
   }
 
-  .auth-brand::before {
-    width: 300px;
-    height: 300px;
-    top: -150px;
-    right: -150px;
-  }
-
   .auth-brand-copy {
     margin-top: 30px;
   }
-
 
   .auth-tagline {
     font-size: 27px;
@@ -599,7 +653,7 @@ async function handleRegister() {
   }
 
   .auth-tabs {
-    margin-bottom: 26px;
+    margin-bottom: 24px;
   }
 }
 
@@ -633,7 +687,11 @@ async function handleRegister() {
   }
 
   .auth-subtitle {
-    margin-bottom: 22px;
+    margin-bottom: 20px;
+  }
+
+  .auth-tab {
+    font-size: 12px;
   }
 }
 
@@ -688,7 +746,7 @@ async function handleRegister() {
     animation: none !important;
   }
 
-  .auth-tabs label,
+  .auth-tab,
   .auth-input,
   .auth-submit {
     transition: none !important;

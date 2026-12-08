@@ -2,6 +2,7 @@
 import Chat from './components/Chat.vue'
 import SideDrawer from './components/SideDrawer.vue'
 import AuthPage from './components/AuthPage.vue'
+import PasswordSetup from './components/PasswordSetup.vue'
 import { onBeforeUnmount, ref } from 'vue'
 import { useChatStore } from './stores/chat'
 import { useAuthStore } from './stores/auth'
@@ -16,19 +17,30 @@ const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
 const showKnowledgeGaps = ref(false)
+// 登录接口返回 need_password_setup 时弹出的设置密码提示
+const showPasswordSetup = ref(false)
 
 function resetSession() {
   showMembership.value = false
   showKnowledgeGaps.value = false
   conversations.value = []
+  showPasswordSetup.value = false
   chat.reset()
   chatKey.value += 1
 }
 
-function onLogin(accessToken) {
-  auth.setToken(accessToken)
+function onLogin(result) {
+  // 兼容旧调用：直接传 token 字符串
+  const token = typeof result === 'string' ? result : result?.token
+  if (!token) return
+
+  auth.setToken(token)
   resetSession()
   isDrawerOpen.value = window.innerWidth > 900
+
+  const needPasswordSetup = Boolean(result && typeof result === 'object' && result.needPasswordSetup)
+  auth.setNeedPasswordSetup(needPasswordSetup)
+  showPasswordSetup.value = needPasswordSetup
 }
 
 // 主动退出：清掉本地 token，界面会自动切回登录页
@@ -82,15 +94,33 @@ function openMembership() {
   showMembership.value = true
 }
 
+// 用户从侧栏主动设置密码
+function openPasswordSetup() {
+  if (!auth.needPasswordSetup) return
+  showPasswordSetup.value = true
+}
+
+function closePasswordSetup() {
+  showPasswordSetup.value = false
+}
+
+function onPasswordSetupCompleted() {
+  showPasswordSetup.value = false
+  auth.setNeedPasswordSetup(false)
+}
 </script>
 
 <template>
+  <PasswordSetup v-if="auth.token && showPasswordSetup" :token="auth.token"
+    @completed="onPasswordSetupCompleted" @skipped="closePasswordSetup" />
+
   <MembershipPage v-if="auth.token && showMembership" @close="showMembership = false" />
   <AuthPage v-else-if="!auth.token" :notice="auth.notice" @login-success="onLogin" />
 
   <div v-else class="layout-container">
     <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
-      @openMembershipPage="openMembership" @openKnowledgeGaps="openKnowledgeGaps"
+      :need-password-setup="auth.needPasswordSetup" @openMembershipPage="openMembership"
+      @openKnowledgeGaps="openKnowledgeGaps" @openPasswordSetup="openPasswordSetup"
       @selectConversation="onSelectConversation" @logout="onLogout" />
 
     <div class="drawer-backdrop" :class="{ visible: isDrawerOpen }" aria-hidden="true" @click="isDrawerOpen = false">

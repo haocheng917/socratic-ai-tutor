@@ -34,7 +34,7 @@ class UserQuota(BaseModel):
 class UserMe(BaseModel):
     id: int
     phone_number: str
-    username: str
+    username: str | None = None
     membership_plan: str
     effective_membership: str
     membership_expire_at: datetime | None
@@ -58,8 +58,9 @@ class SendVarfiyCodeRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    old_password: str = Field(..., min_length=8, max_length=32,
-                              description="密码长度8-32位")
+    # 手机号首次注册的用户还没有密码，此时不需要旧密码
+    old_password: str | None = Field(default=None, min_length=8, max_length=32,
+                                     description="已有密码时必填，密码长度8-32位")
     new_password: str = Field(..., min_length=8, max_length=32,
                               description="密码长度8-32位")
 

@@ -1659,3 +1659,37 @@ label:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+/* ---------- 个人框：设置密码入口 ---------- */
+.drawer-user-setup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid #e3d7b5;
+  border-radius: 999px;
+  background: #fdf8ea;
+  color: #7a5f1e;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.drawer-user-setup svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.drawer-user-setup:hover {
+  border-color: #d8c48f;
+  background: #faf1d8;
+}
+
+.drawer-user-setup:focus-visible {
+  outline: 2px solid rgba(47, 107, 87, 0.4);
+  outline-offset: 2px;
+}

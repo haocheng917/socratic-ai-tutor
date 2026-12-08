@@ -8,8 +8,12 @@ import { useChatStore } from '../stores/chat.js'
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const isOpen = defineModel()
 const conversations = defineModel('conversations')
-const props = defineProps(['token'])
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'selectConversation', 'logout'])
+const props = defineProps({
+  token: { type: String, default: '' },
+  // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
+  needPasswordSetup: { type: Boolean, default: false },
+})
+const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'selectConversation', 'logout'])
 const chat = useChatStore()
 
 const PLAN_LABELS = {
@@ -69,6 +73,9 @@ const expireText = computed(() => {
 const userInitial = computed(
   () => (user.value?.username || '?').trim().slice(0, 1).toUpperCase(),
 )
+
+// 用户名允许为空，不做任何补全提示
+const displayName = computed(() => user.value?.username || '手机号用户')
 
 async function loadUser() {
   isUserLoading.value = true
@@ -177,7 +184,7 @@ watch(isOpen, (open) => {
         <div class="drawer-user-main">
           <span class="drawer-user-avatar">{{ userInitial }}</span>
           <div class="drawer-user-copy">
-            <strong class="drawer-user-name" :title="user.username">{{ user.username }}</strong>
+            <strong class="drawer-user-name" :title="displayName">{{ displayName }}</strong>
             <span class="drawer-user-plan-line">
               <span class="drawer-user-level">会员等级</span>
               <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
@@ -203,6 +210,15 @@ watch(isOpen, (open) => {
             <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
           </div>
         </div>
+
+        <button v-if="needPasswordSetup" class="drawer-user-setup" type="button" @click="emit('openPasswordSetup')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v4.5M12 16h.01" />
+          </svg>
+          <span>设置密码</span>
+        </button>
       </div>
 
       <div v-else class="drawer-user is-error" :title="userError">
