@@ -78,12 +78,30 @@ const expireText = computed(() => {
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} 到期`
 })
 
-const userInitial = computed(
-  () => (user.value?.username || '?').trim().slice(0, 1).toUpperCase(),
-)
+// 头像缩写：英文取前两个字母，中文取第一个字；没有用户名时取手机号后两位
+const userInitial = computed(() => {
+  const username = (user.value?.username || '').trim()
+  if (username) {
+    const chars = Array.from(username)
+    if (/^[A-Za-z]/.test(chars[0])) {
+      return chars.slice(0, 2).join('').toUpperCase()
+    }
+    return chars[0]
+  }
 
-// 用户名允许为空，不做任何补全提示
-const displayName = computed(() => user.value?.username || '手机号用户')
+  const phone = (user.value?.phone_number || '').replace(/\s/g, '')
+  return phone.slice(-2) || '?'
+})
+
+// 用户名允许为空：没有用户名时展示脱敏手机号，例如 138****1234
+const displayName = computed(() => {
+  const username = (user.value?.username || '').trim()
+  if (username) return username
+
+  const phone = (user.value?.phone_number || '').replace(/\s/g, '')
+  if (phone.length >= 7) return `${phone.slice(0, 3)}****${phone.slice(-4)}`
+  return phone || '我的账号'
+})
 
 async function loadUser() {
   isUserLoading.value = true
@@ -266,9 +284,8 @@ function onDocumentKeydown(event) {
           <div class="drawer-user-main">
             <span class="drawer-user-avatar">{{ userInitial }}</span>
             <div class="drawer-user-copy">
-              <strong class="drawer-user-name" :title="displayName">{{ displayName }}</strong>
-              <span class="drawer-user-plan-line">
-                <span class="drawer-user-level">会员等级</span>
+              <span class="drawer-user-name-row">
+                <strong class="drawer-user-name" :title="displayName">{{ displayName }}</strong>
                 <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
               </span>
               <span v-if="expireText" class="drawer-user-expire">{{ expireText }}</span>
