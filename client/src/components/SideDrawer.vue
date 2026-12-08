@@ -1,7 +1,8 @@
 <script setup>
 
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
+import AccountEditModal from './AccountEditModal.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { useChatStore } from '../stores/chat.js'
 
@@ -13,8 +14,15 @@ const props = defineProps({
   // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
   needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'passwordUpdated', 'selectConversation', 'logout'])
 const chat = useChatStore()
+
+// 账号菜单（三个点）与编辑弹窗
+const userMenuRef = ref(null)
+const isUserMenuOpen = ref(false)
+const settingsMode = ref('')
+const toastMessage = ref('')
+let toastTimer = null
 
 const PLAN_LABELS = {
   free: '轻享版',
@@ -138,12 +146,85 @@ async function loadConversations() {
 onMounted(() => {
   loadConversations()
   loadUser()
+  document.addEventListener('pointerdown', onDocumentPointerDown)
+  document.addEventListener('keydown', onDocumentKeydown)
 })
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  document.removeEventListener('keydown', onDocumentKeydown)
+  clearTimeout(toastTimer)
+})
+
+// 在登录后的「设置密码」弹窗里保存成功后，同步刷新 has_password
+watch(
+  () => props.needPasswordSetup,
+  (value, previous) => {
+    if (previous && !value) loadUser()
+  },
+)
 
 // 每次重新展开侧栏时刷新会员信息，升级会员后回来能看到新等级
 watch(isOpen, (open) => {
-  if (open) loadUser()
+  if (open) {
+    loadUser()
+  } else {
+    isUserMenuOpen.value = false
+    settingsMode.value = ''
+  }
 })
+
+function toggleUserMenu() {
+  isUserMenuOpen.value = !isUserMenuOpen.value
+}
+
+function openSettings(mode) {
+  isUserMenuOpen.value = false
+  settingsMode.value = mode
+}
+
+function logoutFromMenu() {
+  isUserMenuOpen.value = false
+  emit('logout')
+}
+
+function showToast(message) {
+  toastMessage.value = message
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toastMessage.value = ''
+  }, 2600)
+}
+
+function onAccountSaved(payload) {
+  if (payload?.type === 'username') {
+    if (user.value) user.value = { ...user.value, username: payload.username }
+    showToast('用户名已更新')
+  } else if (payload?.type === 'password') {
+    const wasSet = Boolean(user.value?.has_password)
+    if (user.value) user.value = { ...user.value, has_password: true }
+    emit('passwordUpdated')
+    showToast(wasSet ? '密码已修改' : '密码已设置')
+  }
+  settingsMode.value = ''
+}
+
+// 点击菜单外部时收起
+function onDocumentPointerDown(event) {
+  if (!isUserMenuOpen.value) return
+  if (userMenuRef.value && !userMenuRef.value.contains(event.target)) {
+    isUserMenuOpen.value = false
+  }
+}
+
+function onDocumentKeydown(event) {
+  if (event.key !== 'Escape') return
+  if (settingsMode.value) {
+    settingsMode.value = ''
+  } else if (isUserMenuOpen.value) {
+    isUserMenuOpen.value = false
+  }
+}
 </script>
 
 <template>
@@ -170,74 +251,107 @@ watch(isOpen, (open) => {
         </button>
       </header>
 
-      <div v-if="isUserLoading" class="drawer-user is-loading" aria-live="polite">
-        <div class="drawer-user-main">
-          <span class="drawer-user-avatar">…</span>
-          <div class="drawer-user-copy">
-            <strong class="drawer-user-name">加载中…</strong>
-            <span class="drawer-user-expire">正在获取用户信息</span>
+      <div ref="userMenuRef" class="drawer-user-wrap">
+        <div v-if="isUserLoading" class="drawer-user is-loading" aria-live="polite">
+          <div class="drawer-user-main">
+            <span class="drawer-user-avatar">…</span>
+            <div class="drawer-user-copy">
+              <strong class="drawer-user-name">加载中…</strong>
+              <span class="drawer-user-expire">正在获取用户信息</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div v-else-if="user" class="drawer-user" :class="`plan-${effectivePlan}`">
-        <div class="drawer-user-main">
-          <span class="drawer-user-avatar">{{ userInitial }}</span>
-          <div class="drawer-user-copy">
-            <strong class="drawer-user-name" :title="displayName">{{ displayName }}</strong>
-            <span class="drawer-user-plan-line">
-              <span class="drawer-user-level">会员等级</span>
-              <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
-            </span>
-            <span v-if="expireText" class="drawer-user-expire">{{ expireText }}</span>
+        <div v-else-if="user" class="drawer-user" :class="`plan-${effectivePlan}`">
+          <div class="drawer-user-main">
+            <span class="drawer-user-avatar">{{ userInitial }}</span>
+            <div class="drawer-user-copy">
+              <strong class="drawer-user-name" :title="displayName">{{ displayName }}</strong>
+              <span class="drawer-user-plan-line">
+                <span class="drawer-user-level">会员等级</span>
+                <span class="drawer-user-plan" :class="`is-${effectivePlan}`">{{ planLabel }}</span>
+              </span>
+              <span v-if="expireText" class="drawer-user-expire">{{ expireText }}</span>
+            </div>
+            <button class="drawer-user-more" type="button" aria-haspopup="menu" :aria-expanded="isUserMenuOpen"
+              aria-label="账号菜单" title="账号菜单" @click="toggleUserMenu">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </button>
           </div>
-          <button class="drawer-user-logout" type="button" aria-label="退出登录" title="退出登录"
-            @click="emit('logout')">
+          <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
+            <div class="drawer-user-quota-line">
+              <span>{{ quotaLabel }}</span>
+              <span class="drawer-user-quota-value">已用 {{ quota.used }} / {{ quota.limit }}</span>
+            </div>
+            <div class="drawer-user-quota-track" :class="{ exhausted: quotaExhausted }">
+              <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
+            </div>
+          </div>
+
+          <button v-if="needPasswordSetup" class="drawer-user-setup" type="button" @click="emit('openPasswordSetup')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
               stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <path d="m16 17 5-5-5-5" />
-              <path d="M21 12H9" />
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v4.5M12 16h.01" />
             </svg>
+            <span>设置密码</span>
           </button>
         </div>
-        <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
-          <div class="drawer-user-quota-line">
-            <span>{{ quotaLabel }}</span>
-            <span class="drawer-user-quota-value">已用 {{ quota.used }} / {{ quota.limit }}</span>
-          </div>
-          <div class="drawer-user-quota-track" :class="{ exhausted: quotaExhausted }">
-            <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
+
+        <div v-else class="drawer-user is-error" :title="userError">
+          <div class="drawer-user-main">
+            <span class="drawer-user-avatar">!</span>
+            <div class="drawer-user-copy">
+              <strong class="drawer-user-name">用户信息加载失败</strong>
+              <button class="drawer-user-retry" type="button" @click="loadUser">重试</button>
+            </div>
+            <button class="drawer-user-more" type="button" aria-haspopup="menu" :aria-expanded="isUserMenuOpen"
+              aria-label="账号菜单" title="账号菜单" @click="toggleUserMenu">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="5" cy="12" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="19" cy="12" r="1.7" />
+              </svg>
+            </button>
           </div>
         </div>
 
-        <button v-if="needPasswordSetup" class="drawer-user-setup" type="button" @click="emit('openPasswordSetup')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 8v4.5M12 16h.01" />
-          </svg>
-          <span>设置密码</span>
-        </button>
-      </div>
-
-      <div v-else class="drawer-user is-error" :title="userError">
-        <div class="drawer-user-main">
-          <span class="drawer-user-avatar">!</span>
-          <div class="drawer-user-copy">
-            <strong class="drawer-user-name">用户信息加载失败</strong>
-            <button class="drawer-user-retry" type="button" @click="loadUser">重试</button>
+        <Transition name="user-menu">
+          <div v-if="isUserMenuOpen" class="drawer-user-menu" role="menu" aria-label="账号设置">
+            <template v-if="user">
+              <button class="drawer-user-menu-item" type="button" role="menuitem" @click="openSettings('username')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                  stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.6" />
+                  <path d="M5 20a7 7 0 0 1 14 0" />
+                </svg>
+                <span>修改用户名</span>
+              </button>
+              <button class="drawer-user-menu-item" type="button" role="menuitem" @click="openSettings('password')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                  stroke-linejoin="round" aria-hidden="true">
+                  <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+                  <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7M12 14v2.5" />
+                </svg>
+                <span>{{ user.has_password ? '修改密码' : '设置密码' }}</span>
+              </button>
+              <span class="drawer-user-menu-sep" role="separator" aria-hidden="true"></span>
+            </template>
+            <button class="drawer-user-menu-item is-danger" type="button" role="menuitem" @click="logoutFromMenu">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="m16 17 5-5-5-5" />
+                <path d="M21 12H9" />
+              </svg>
+              <span>退出登录</span>
+            </button>
           </div>
-          <button class="drawer-user-logout" type="button" aria-label="退出登录" title="退出登录"
-            @click="emit('logout')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <path d="m16 17 5-5-5-5" />
-              <path d="M21 12H9" />
-            </svg>
-          </button>
-        </div>
+        </Transition>
       </div>
 
       <button class="new-btn membership-entry-btn" type="button" @click="emit('openMembershipPage')">
@@ -289,5 +403,14 @@ watch(isOpen, (open) => {
         </template>
       </div>
     </div>
+
+    <AccountEditModal v-if="settingsMode" :mode="settingsMode" :token="token" :current-username="user?.username || ''"
+      :has-password="Boolean(user?.has_password)" @close="settingsMode = ''" @saved="onAccountSaved" />
+
+    <Teleport to="body">
+      <Transition name="app-toast">
+        <div v-if="toastMessage" class="app-toast" role="status" aria-live="polite">{{ toastMessage }}</div>
+      </Transition>
+    </Teleport>
   </aside>
 </template>

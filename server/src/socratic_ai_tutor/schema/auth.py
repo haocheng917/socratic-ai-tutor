@@ -35,6 +35,7 @@ class UserMe(BaseModel):
     id: int
     phone_number: str
     username: str | None = None
+    has_password: bool = False
     membership_plan: str
     effective_membership: str
     membership_expire_at: datetime | None

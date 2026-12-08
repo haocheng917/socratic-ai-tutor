@@ -108,6 +108,12 @@ function onPasswordSetupCompleted() {
   showPasswordSetup.value = false
   auth.setNeedPasswordSetup(false)
 }
+
+// 从侧栏账号菜单设置 / 修改密码后，同步清除「设置密码」提醒
+function onPasswordUpdated() {
+  showPasswordSetup.value = false
+  auth.setNeedPasswordSetup(false)
+}
 </script>
 
 <template>
@@ -121,7 +127,7 @@ function onPasswordSetupCompleted() {
     <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
       :need-password-setup="auth.needPasswordSetup" @openMembershipPage="openMembership"
       @openKnowledgeGaps="openKnowledgeGaps" @openPasswordSetup="openPasswordSetup"
-      @selectConversation="onSelectConversation" @logout="onLogout" />
+      @passwordUpdated="onPasswordUpdated" @selectConversation="onSelectConversation" @logout="onLogout" />
 
     <div class="drawer-backdrop" :class="{ visible: isDrawerOpen }" aria-hidden="true" @click="isDrawerOpen = false">
     </div>

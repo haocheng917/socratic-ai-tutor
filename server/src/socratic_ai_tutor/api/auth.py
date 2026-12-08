@@ -36,6 +36,7 @@ async def get_me(user: User = Depends(get_current_user)):
         "id": user.id,
         "phone_number": user.phone_number,
         "username": user.username,
+        "has_password": user.password is not None,
         "membership_plan": user.membership_plan,
         "effective_membership": get_effective_membership(user),
         "membership_expire_at": user.membership_expire_at,
