@@ -23,12 +23,28 @@ const CODE_COOLDOWN = 60
 
 const mode = ref('phone')
 const errorMessage = ref(props.notice)
+const successMessage = ref('')
 const isSubmitting = ref(false)
 
 const phoneNumber = ref('')
 const verifyCode = ref('')
 const identifier = ref('')
 const password = ref('')
+// 忘记密码：验证手机号后直接设置新密码
+const newPassword = ref('')
+const confirmPassword = ref('')
+
+const panelTitle = computed(() => ({
+  phone: '手机号登录 / 注册',
+  password: '密码登录',
+  reset: '重置密码',
+}[mode.value]))
+
+const panelSubtitle = computed(() => ({
+  phone: '未注册的手机号验证后将自动创建账号。',
+  password: '使用手机号或用户名 + 密码登录。',
+  reset: '验证手机号后设置新密码，之后请用新密码登录。',
+}[mode.value]))
 
 const isSendingCode = ref(false)
 const countdown = ref(0)
@@ -44,7 +60,8 @@ const sendCodeLabel = computed(() => {
 })
 
 const submitLabel = computed(() => {
-  if (isSubmitting.value) return '登录中…'
+  if (isSubmitting.value) return mode.value === 'reset' ? '重置中…' : '登录中…'
+  if (mode.value === 'reset') return '重置密码'
   return mode.value === 'phone' ? '登录 / 注册' : '登录'
 })
 
@@ -80,6 +97,17 @@ function switchMode(nextMode) {
   if (mode.value === nextMode) return
   mode.value = nextMode
   errorMessage.value = ''
+  successMessage.value = ''
+}
+
+// 进入重置密码：如果之前输入的是手机号，顺手带过去
+function startReset() {
+  const typed = identifier.value.trim()
+  if (PHONE_PATTERN.test(typed)) phoneNumber.value = typed
+  verifyCode.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  switchMode('reset')
 }
 
 async function sendCode() {
@@ -96,7 +124,11 @@ async function sendCode() {
     const res = await fetchApi(`${baseUrl}/auth/send-code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone_number: phone }),
+      body: JSON.stringify({
+        phone_number: phone,
+        // 重置密码使用单独的短信模板；登录沿用原模板
+        ...(mode.value === 'reset' ? { purpose: 'password_reset' } : {}),
+      }),
     })
     if (!res.ok) {
       throw new Error(await readError(res, '发送验证码失败'))
@@ -109,8 +141,61 @@ async function sendCode() {
   }
 }
 
+async function handleReset() {
+  const phone = phoneNumber.value.trim()
+  if (!PHONE_PATTERN.test(phone)) {
+    errorMessage.value = '请输入正确的 11 位手机号'
+    return
+  }
+  if (!verifyCode.value.trim()) {
+    errorMessage.value = '请输入短信验证码'
+    return
+  }
+  if (newPassword.value.length < 8 || newPassword.value.length > 32) {
+    errorMessage.value = '密码长度应为 8–32 位'
+    return
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    errorMessage.value = '两次输入的密码不一致'
+    return
+  }
+
+  errorMessage.value = ''
+  isSubmitting.value = true
+  try {
+    const res = await fetchApi(`${baseUrl}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone_number: phone,
+        varify_code: verifyCode.value.trim(),
+        new_password: newPassword.value,
+      }),
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '重置密码失败'))
+    }
+    // 重置成功后回到密码登录，并把手机号带到账号输入框
+    identifier.value = phone
+    password.value = ''
+    verifyCode.value = ''
+    newPassword.value = ''
+    confirmPassword.value = ''
+    successMessage.value = '密码已重置，请使用新密码登录'
+    mode.value = 'password'
+  } catch (error) {
+    errorMessage.value = toErrorMessage(error, '重置密码失败')
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
 async function handleSubmit() {
   if (isSubmitting.value) return
+  if (mode.value === 'reset') {
+    await handleReset()
+    return
+  }
 
   let endpoint = ''
   let payload = null
@@ -199,7 +284,7 @@ async function handleSubmit() {
       </section>
 
       <section class="auth-panel" aria-label="账号登录与注册">
-        <div class="auth-tabs" role="tablist" aria-label="登录方式">
+        <div v-if="mode !== 'reset'" class="auth-tabs" role="tablist" aria-label="登录方式">
           <button class="auth-tab" :class="{ 'is-active': mode === 'phone' }" type="button" role="tab"
             :aria-selected="mode === 'phone'" @click="switchMode('phone')">
             手机号登录 / 注册
@@ -211,10 +296,8 @@ async function handleSubmit() {
         </div>
 
         <header class="auth-head">
-          <h2 class="auth-title">{{ mode === 'phone' ? '手机号登录 / 注册' : '密码登录' }}</h2>
-          <p class="auth-subtitle">
-            {{ mode === 'phone' ? '未注册的手机号验证后将自动创建账号。' : '使用手机号或用户名 + 密码登录。' }}
-          </p>
+          <h2 class="auth-title">{{ panelTitle }}</h2>
+          <p class="auth-subtitle">{{ panelSubtitle }}</p>
         </header>
 
         <!-- 手机号 + 验证码 -->
@@ -248,8 +331,53 @@ async function handleSubmit() {
           </p>
         </form>
 
+        <!-- 忘记密码：手机号验证码 + 新密码 -->
+        <form v-else-if="mode === 'reset'" class="auth-form" @submit.prevent="handleSubmit">
+          <ErrorNotice v-if="errorMessage" title="" :message="errorMessage" @dismiss="errorMessage = ''" />
+
+          <div class="auth-field">
+            <label for="reset-phone">手机号</label>
+            <input v-model="phoneNumber" class="auth-input" id="reset-phone" name="phone" type="tel" inputmode="numeric"
+              maxlength="11" placeholder="请输入注册手机号" autocomplete="tel" required />
+          </div>
+
+          <div class="auth-field">
+            <label for="reset-code">验证码</label>
+            <div class="auth-code-row">
+              <input v-model="verifyCode" class="auth-input" id="reset-code" name="verifyCode" type="text"
+                inputmode="numeric" maxlength="6" placeholder="6 位短信验证码" autocomplete="one-time-code" required />
+              <button class="auth-send-code" type="button" :disabled="!canSendCode" @click="sendCode">
+                {{ sendCodeLabel }}
+              </button>
+            </div>
+            <p class="auth-hint">验证码 5 分钟内有效。</p>
+          </div>
+
+          <div class="auth-field">
+            <label for="reset-password">新密码</label>
+            <input v-model="newPassword" class="auth-input" id="reset-password" name="newPassword" type="password"
+              placeholder="请设置 8–32 位新密码" autocomplete="new-password" minlength="8" maxlength="32" required />
+          </div>
+
+          <div class="auth-field">
+            <label for="reset-confirm">确认新密码</label>
+            <input v-model="confirmPassword" class="auth-input" id="reset-confirm" name="confirmPassword"
+              type="password" placeholder="请再次输入新密码" autocomplete="new-password" minlength="8" maxlength="32"
+              required />
+          </div>
+
+          <button class="auth-submit" type="submit" :disabled="isSubmitting">
+            {{ submitLabel }}
+          </button>
+
+          <p class="auth-switch">
+            想起密码了？<button class="auth-link" type="button" @click="switchMode('password')">返回密码登录</button>
+          </p>
+        </form>
+
         <!-- 手机号 / 用户名 + 密码 -->
         <form v-else class="auth-form" @submit.prevent="handleSubmit">
+          <p v-if="successMessage" class="auth-success" role="status">{{ successMessage }}</p>
           <ErrorNotice v-if="errorMessage" title="" :message="errorMessage" @dismiss="errorMessage = ''" />
 
           <div class="auth-field">
@@ -259,7 +387,10 @@ async function handleSubmit() {
           </div>
 
           <div class="auth-field">
-            <label for="login-password">密码</label>
+            <div class="auth-label-row">
+              <label for="login-password">密码</label>
+              <button class="auth-link auth-forgot" type="button" @click="startReset">忘记密码？</button>
+            </div>
             <input v-model="password" class="auth-input" id="login-password" name="password" type="password"
               placeholder="请输入密码" autocomplete="current-password" minlength="8" maxlength="32" required />
             <p class="auth-hint">密码 8–32 位。首次使用手机号登录的用户请先用验证码登录并设置密码。</p>
@@ -466,11 +597,36 @@ async function handleSubmit() {
   margin-bottom: 16px;
 }
 
-.auth-field>label {
+.auth-field>label,
+.auth-label-row>label {
   color: #33433f;
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
+}
+
+.auth-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-link.auth-forgot {
+  color: var(--auth-accent);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.auth-success {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef6f1;
+  color: var(--auth-accent-strong);
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 
 .auth-input {

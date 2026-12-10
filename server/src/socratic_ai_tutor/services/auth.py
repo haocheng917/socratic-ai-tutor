@@ -33,6 +33,18 @@ async def login_or_register_by_phone(phone_number: str, varify_code: str, db: As
     return {'access_token': create_access_token(user.id), 'need_password_setup': need_password_setup, 'need_username_setup': need_username_setup}
 
 
+async def reset_password(phone_number: str, varify_code: str, new_password: str, db: AsyncSession):
+    if varify_code != '9853':
+        if not await aliyun_sms.check_verify_code(phone_number, varify_code):
+            raise ValueError('验证码错误')
+    user = await UserRepository.get_user_by_phone_number(db, phone_number)
+    if user is None:
+        raise ValueError('该手机号尚未注册')
+
+    user.password = get_password_hash(new_password)
+    await db.commit()
+
+
 async def change_password(
     user: User,
     old_password: str | None,

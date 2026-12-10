@@ -46,7 +46,15 @@ async def get_me(user: User = Depends(get_current_user)):
 
 @router.post('/send-code')
 async def send_varify_code(req: SendVarfiyCodeRequest):
-    await aliyun_sms.send_verify_code(req.phone_number)
+    await aliyun_sms.send_verify_code(req.phone_number, req.purpose)
+
+
+@router.post('/reset-password')
+async def reset_password(data: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+    try:
+        await auth.reset_password(data.phone_number, data.varify_code, data.new_password, db)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.patch('/password')

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 
 from socratic_ai_tutor.core.config import settings
+from socratic_ai_tutor.schema.auth import CodePurpose
 
 client = Dypnsapi20170525Client(open_api_models.Config(
     access_key_id=settings.SMS_ACCESS_KEY_ID,
@@ -15,12 +16,15 @@ client = Dypnsapi20170525Client(open_api_models.Config(
 
 
 async def send_verify_code(
-    phone_number: str
+    phone_number: str,
+    purpose: CodePurpose = CodePurpose.LOGIN
 ) -> None:
     send_sms_verify_code_request = dypnsapi_20170525_models.SendSmsVerifyCodeRequest(
         phone_number=phone_number,
         sign_name='恒创联众',  # 从控制台获取系统赠送的签名名称，不支持自定义创建
-        template_code='100001',  # 从控制台获取系统赠送的验证码模板编号，不支持自定义创建
+        template_code=(
+            '100001' if purpose == CodePurpose.LOGIN else '100002'
+        ),  # 从控制台获取系统赠送的验证码模板编号，不支持自定义创建
         #    scheme_name='your_value',
         template_param='{"code":"##code##","min":"5"}',
         interval=60,

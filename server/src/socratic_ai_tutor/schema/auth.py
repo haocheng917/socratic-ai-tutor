@@ -1,9 +1,9 @@
 import re
-from pydantic import AfterValidator
-from typing import Annotated
 from datetime import datetime
+from enum import Enum
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 
 class UserRegister(BaseModel):
@@ -54,8 +54,23 @@ def validate_phone_number(value: str) -> str:
 PhoneNumber = Annotated[str, AfterValidator(validate_phone_number)]
 
 
+class CodePurpose(str, Enum):
+    LOGIN = "login"
+    PASSWORD_RESET = "password_reset"
+
+
 class SendVarfiyCodeRequest(BaseModel):
     phone_number: PhoneNumber
+    # 不传时保持原有登录验证码行为，兼容旧前端
+    purpose: CodePurpose = CodePurpose.LOGIN
+
+
+class ResetPasswordRequest(BaseModel):
+    phone_number: PhoneNumber
+    varify_code: str = Field(..., min_length=4, max_length=8,
+                             description="短信验证码")
+    new_password: str = Field(..., min_length=8, max_length=32,
+                              description="密码长度8-32位")
 
 
 class ChangePasswordRequest(BaseModel):
