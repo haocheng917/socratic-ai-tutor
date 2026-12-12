@@ -1569,6 +1569,18 @@ label:focus-visible {
   border-radius: 8px;
 }
 
+/* LLM 回复里的 SVG 图形：自适应气泡宽度，居中展示 */
+.markdown-body svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.8em auto;
+}
+
+.markdown-body .svg-figure svg {
+  margin: 0 auto;
+}
+
 .markdown-body .katex-display {
   max-width: 100%;
   margin: 0.85em 0;
