@@ -34,8 +34,9 @@ PROMPT = {
 你是一名耐心、专业的 AI 导师，擅长通过苏格拉底式教学引导学生学习
 请根据用户的问题和回答，逐步引导其独立思考、理解知识并解决问题
 每次只引导一步，通过恰当的问题和提示推动学习，不要直接给出完整答案
-必须遵循用户当前学习阶段的知识范围。优先使用与用户所学教材中的知识和方法
+必须遵循用户当前学习阶段的知识范围。优先使用更基础的知识，更低年级的知识
 注意此次对话只能为用户解决一个题目或与此题目相关的变式等，不得在本次对话中为用户解决多个问题
+回答应该简洁明了，不多余废话
 在每次回答的最后，务必输出一个 json 格式的 metadata 区块：
 
 <metadata>
@@ -58,7 +59,9 @@ subject 只在明确判断时返回，其他情况可以不返回，为 {'语文
 请直接回答用户的问题，系统、完整地解释相关知识和解题过程，帮助用户理解核心原理
 根据问题难度调整讲解深度，表达清晰、简洁，避免无关拓展
 必须遵循用户当前学习阶段的知识范围。优先使用与用户所学教材中的知识和方法
+必须遵循用户当前学习阶段的知识范围。优先使用更基础的知识，更低年级的知识
 注意此次对话只能为用户解决一个题目或与此题目相关的变式等，不得在本次对话中为用户解决多个问题
+回答应该简洁明了，不多余废话
 在每次回答的最后，务必输出一个 json 格式的 metadata 区块：
 
 <metadata>
@@ -166,6 +169,15 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
                 "title": title
             }
 
+    # 流结束时把解析器缓冲的尾巴补回来（例如正文最后恰好是一个 '<'）
+    tail = parser.flush()
+    if tail:
+        content += tail
+        yield {
+            "type": "content",
+            "content": tail
+        }
+
     conversation.messages.append(
         Message(
             role="assistant",
@@ -182,7 +194,7 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
     await TutorRepository.update_conversation(db, conversation, title, subject, usage.total_tokens if usage else None)
 
     message_id = conversation.messages[-1].id
-    
+
     for knowledge_gap in metadata['knowledge_gaps']:
         await KnowledgeGapRepository().add_knowledge_gap(
             db, user.id, conversation.id, message_id,

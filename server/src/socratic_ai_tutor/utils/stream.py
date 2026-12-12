@@ -21,7 +21,7 @@ class StreamMetadataParser:
                         self.p = -1
                 else:
                     if self.p >= 0:
-                        self.metadata += self.END[:self.p]
+                        self.metadata += self.END[:self.p + 1]
                     self.p = -1
 
                     if c == self.END[0]:
@@ -37,7 +37,7 @@ class StreamMetadataParser:
                         self.p = -1
                 else:
                     if self.p >= 0:
-                        res += self.START[:self.p]
+                        res += self.START[:self.p + 1]
                     self.p = -1
 
                     if c == self.START[0]:
@@ -46,6 +46,18 @@ class StreamMetadataParser:
                         res += c
 
         return res
+
+    def flush(self) -> str:
+        """流结束时调用：把还卡在缓冲区里等前缀的字符交还出去。"""
+        if self.p < 0:
+            return ""
+        if self.in_metadata:
+            self.metadata += self.END[:self.p + 1]
+            self.p = -1
+            return ""
+        pending = self.START[:self.p + 1]
+        self.p = -1
+        return pending
 
     def get_metadata(self) -> dict:
         if self.metadata:
