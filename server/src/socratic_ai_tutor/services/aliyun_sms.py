@@ -23,7 +23,7 @@ async def send_verify_code(
         phone_number=phone_number,
         sign_name='恒创联众',  # 从控制台获取系统赠送的签名名称，不支持自定义创建
         template_code=(
-            '100001' if purpose == CodePurpose.LOGIN else '100002'
+            '100001' if purpose == CodePurpose.LOGIN else '100003'
         ),  # 从控制台获取系统赠送的验证码模板编号，不支持自定义创建
         #    scheme_name='your_value',
         template_param='{"code":"##code##","min":"5"}',
