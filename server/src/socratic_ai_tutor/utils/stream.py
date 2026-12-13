@@ -61,6 +61,10 @@ class StreamMetadataParser:
 
     def get_metadata(self) -> dict:
         if self.metadata:
-            return json.loads(self.metadata)
+            try:
+                return json.loads(self.metadata)
+            except (json.JSONDecodeError, TypeError):
+                print("Failed to parse metadata: %r", self.metadata)
+                return {}
         else:
             return {'knowledge_gaps': []}
