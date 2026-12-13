@@ -5,6 +5,7 @@
 -->
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { computed, onMounted, ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http.js'
@@ -142,19 +143,11 @@ onMounted(getKnowledgeGaps)
   <div class="gaps-page">
     <header class="gaps-nav">
       <button class="gaps-nav-icon" type="button" aria-label="切换对话列表" @click="$emit('toggleDrawer')">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h10" />
-        </svg>
+        <AppIcon name="icon-546d8cde20" aria-hidden="true" />
       </button>
 
       <span class="gaps-brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-          stroke-linejoin="round">
-          <path
-            d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9.8 9.8 0 0 1-3.2-.6L4 21l1.7-4.5A8 8 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" />
-          <path d="M9 10.5h6M9 13.5h3.5" />
-        </svg>
+        <AppIcon name="icon-78b315311b" />
       </span>
       <span class="gaps-brand-copy">启问</span>
 
@@ -162,10 +155,7 @@ onMounted(getKnowledgeGaps)
       <span class="gaps-nav-label">知识薄弱点</span>
 
       <button class="gaps-back" type="button" aria-label="返回对话" @click="$emit('close')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
+        <AppIcon name="icon-5ae68ab5eb" aria-hidden="true" />
         <span>返回对话</span>
       </button>
     </header>
@@ -194,11 +184,7 @@ onMounted(getKnowledgeGaps)
 
         <div v-else-if="!totalGaps" class="gaps-empty">
           <span class="gaps-empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.4 1 1.1 1 1.9V17h5.2v-1.3c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z" />
-              <path d="M9.5 20.5h5" />
-            </svg>
+            <AppIcon name="icon-286f178bee" />
           </span>
           <h2>暂时没有记录到薄弱点</h2>
           <p>继续和 AI 导师对话，系统会在发现知识漏洞时自动记录下来。</p>
@@ -235,16 +221,9 @@ onMounted(getKnowledgeGaps)
                     <button v-for="conversation in gapConversations(item)" :key="conversation.id" type="button"
                       class="gaps-occurrence" :title="`打开对话：${conversation.title}`"
                       @click="$emit('openConversation', conversation)">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 15a2 2 0 0 1-2 2H8l-4 3V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />
-                        <path d="M8 9h8M8 12.5h5" />
-                      </svg>
+                      <AppIcon name="icon-178aa277c6" aria-hidden="true" />
                       <span class="gaps-occurrence-title">{{ conversation.title }}</span>
-                      <svg class="gaps-occurrence-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M7 17 17 7M9 7h8v8" />
-                      </svg>
+                      <AppIcon name="icon-4788aaeda0" class="gaps-occurrence-arrow" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -339,7 +318,9 @@ onMounted(getKnowledgeGaps)
   color: var(--gaps-ink);
 }
 
-.gaps-nav-icon svg {
+.gaps-nav-icon svg ,
+
+.gaps-nav-icon .app-icon {
   width: 21px;
   height: 21px;
 }
@@ -356,7 +337,9 @@ onMounted(getKnowledgeGaps)
   color: var(--gaps-accent-strong);
 }
 
-.gaps-brand-mark svg {
+.gaps-brand-mark svg ,
+
+.gaps-brand-mark .app-icon {
   width: 18px;
   height: 18px;
 }
@@ -400,7 +383,9 @@ onMounted(getKnowledgeGaps)
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.gaps-back svg {
+.gaps-back svg ,
+
+.gaps-back .app-icon {
   width: 16px;
   height: 16px;
 }
@@ -622,7 +607,9 @@ onMounted(getKnowledgeGaps)
   outline-offset: 1px;
 }
 
-.gaps-occurrence svg {
+.gaps-occurrence svg ,
+
+.gaps-occurrence .app-icon {
   flex: none;
   width: 12px;
   height: 12px;
@@ -737,7 +724,9 @@ onMounted(getKnowledgeGaps)
   color: var(--gaps-accent);
 }
 
-.gaps-empty-icon svg {
+.gaps-empty-icon svg ,
+
+.gaps-empty-icon .app-icon {
   width: 26px;
   height: 26px;
 }
@@ -834,7 +823,9 @@ onMounted(getKnowledgeGaps)
     height: 28px;
   }
 
-  .gaps-brand-mark svg {
+  .gaps-brand-mark svg ,
+
+  .gaps-brand-mark .app-icon {
     width: 16px;
     height: 16px;
   }

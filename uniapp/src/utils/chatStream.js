@@ -1,12 +1,79 @@
-import { fetchEventSource } from '@microsoft/fetch-event-source'
 import { notifyUnauthorized, readError } from './http.js'
 
 const DONE = '[DONE]'
 const TUNNEL_RETRY_LIMIT = 3
 
-// ChmlFrp 隧道空闲后偶尔会返回它自己的 HTML 404 页面，请求根本没到后端。
-// 这种错误可以安全重试；后端自己的 404 是 JSON，不会走到这里。
-class TunnelUnavailableError extends Error {}
+// 不同端拿到的 chunk 类型不一样：H5 是 Uint8Array，小程序/App 是 ArrayBuffer。
+// 这里统一成 Uint8Array，再用 TextDecoder（没有就退回手写 UTF-8 解码）。
+function toUint8Array(data) {
+  if (data instanceof Uint8Array) return data
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  return new Uint8Array(0)
+}
+
+function decodeUtf8(bytes) {
+  if (typeof TextDecoder !== 'undefined') {
+    return new TextDecoder('utf-8').decode(bytes)
+  }
+
+  // App/小程序的 JS 引擎不一定有 TextDecoder。这里按 UTF-8 规则解码，
+  // 不完整的字节留到下一个 chunk 再处理（用 pending 数组保存）。
+  let output = ''
+  for (let i = 0; i < bytes.length;) {
+    const byte = bytes[i]
+    if (byte < 0x80) {
+      output += String.fromCharCode(byte)
+      i += 1
+      continue
+    }
+
+    let size = 0
+    let code = 0
+    if ((byte & 0xe0) === 0xc0) {
+      size = 2
+      code = byte & 0x1f
+    } else if ((byte & 0xf0) === 0xe0) {
+      size = 3
+      code = byte & 0x0f
+    } else if ((byte & 0xf8) === 0xf0) {
+      size = 4
+      code = byte & 0x07
+    } else {
+      i += 1
+      continue
+    }
+
+    if (i + size > bytes.length) break
+    for (let j = 1; j < size; j += 1) {
+      code = (code << 6) | (bytes[i + j] & 0x3f)
+    }
+    output += String.fromCodePoint(code)
+    i += size
+  }
+  return output
+}
+
+function createHeaderGetter(header) {
+  return (name) => {
+    if (!header) return ''
+    const target = name.toLowerCase()
+    for (const key of Object.keys(header)) {
+      if (key.toLowerCase() === target) return header[key]
+    }
+    return ''
+  }
+}
+
+function createResponseLike(statusCode, header, text) {
+  return {
+    status: statusCode,
+    ok: statusCode >= 200 && statusCode < 300,
+    headers: { get: createHeaderGetter(header) },
+    text: async () => text,
+    json: async () => JSON.parse(text),
+  }
+}
 
 // 调 /tutor/chat 并消费后端 SSE 事件：
 //   data: {"type":"content","content":"..."}
@@ -25,100 +92,226 @@ export async function streamChat({
   onAudio,
   signal,
 }) {
-  let receivedDone = false
-  let tunnelRetries = 0
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let receivedDone = false
+    let statusCode = 0
+    let responseHeader = {}
+    let responseText = ''
+    let buffer = ''
+    let pendingBytes = new Uint8Array(0)
+    let sawChunk = false
 
-  await fetchEventSource(`${baseUrl}/tutor/chat`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'text/event-stream',
-      'Authorization': `Bearer ${token}`,
-    },
-    body: JSON.stringify({ conversation_id: conversationId, content }),
-    signal,
-    // 这个库默认在页面隐藏时断开、切回来再重连；聊天请求不能这样
-    openWhenHidden: true,
+    function finish(callback, value) {
+      if (settled) return
+      settled = true
+      callback(value)
+    }
 
-    async onopen(response) {
-      const contentType = (response.headers.get('content-type') || '').toLowerCase()
+    function parseEvents() {
+      let index = buffer.indexOf('\n\n')
+      while (index !== -1) {
+        const rawEvent = buffer.slice(0, index)
+        buffer = buffer.slice(index + 2)
+        index = buffer.indexOf('\n\n')
 
-      if (!response.ok) {
-        // 隧道/网关的 HTML 404：请求没有到达后端，重试不会产生重复消息
-        const isGateway404 = response.status === 404 && contentType.includes('text/html')
-        if (isGateway404 && tunnelRetries < TUNNEL_RETRY_LIMIT) {
-          // 先把 404 的响应体取消，避免占着连接影响重试
-          try {
-            await response.body?.cancel()
-          } catch {
-            // 响应体已经关闭
-          }
-          console.warn(`网关 404，正在重试（${tunnelRetries + 1}/${TUNNEL_RETRY_LIMIT}）`)
-          throw new TunnelUnavailableError('隧道连接暂时不可用')
+        const dataLines = rawEvent
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart())
+
+        if (!dataLines.length) continue
+        const data = dataLines.join('\n')
+
+        if (data === DONE) {
+          receivedDone = true
+          continue
         }
 
-        // 流式接口不经过 fetchApi，401 需要在这里单独上报，回到登录页
-        if (response.status === 401) {
+        let event
+        try {
+          event = JSON.parse(data)
+        } catch (error) {
+          console.warn('无法解析的 SSE 事件，已跳过：', data)
+          continue
+        }
+
+        if (event.type === 'content' && typeof event.content === 'string') {
+          onContent?.(event.content)
+        } else if (event.type === 'title' && event.title) {
+          onTitle?.(event.title)
+        } else if (event.type === 'audio_start') {
+          onAudioStart?.({
+            format: typeof event.format === 'string' ? event.format : '',
+            sampleRate: Number(event.sample_rate || event.sampleRate) || 0,
+          })
+        } else if (event.type === 'audio' && typeof event.audio === 'string') {
+          onAudio?.(event.audio)
+        } else if (event.type === 'error') {
+          throw new Error(event.message || '服务端处理失败')
+        }
+      }
+    }
+
+    function onChunk(chunk) {
+      const bytes = toUint8Array(chunk)
+      if (!bytes.length) return
+      sawChunk = true
+
+      let all
+      if (pendingBytes.length) {
+        all = new Uint8Array(pendingBytes.length + bytes.length)
+        all.set(pendingBytes, 0)
+        all.set(bytes, pendingBytes.length)
+      } else {
+        all = bytes
+      }
+
+      // 只解码完整的 UTF-8 字符，末尾残缺的字节留到下一轮
+      let complete = all.length
+      const last = all[all.length - 1]
+      let expected = 1
+      if ((last & 0x80) === 0) {
+        expected = 1
+      } else if ((last & 0xe0) === 0xc0) {
+        expected = 2
+      } else if ((last & 0xf0) === 0xe0) {
+        expected = 3
+      } else if ((last & 0xf8) === 0xf0) {
+        expected = 4
+      }
+
+      // 从末尾往前找最近一个字符的起始字节，判断是否完整
+      let start = all.length - 1
+      while (start >= 0 && (all[start] & 0xc0) === 0x80) start -= 1
+      if (start >= 0) {
+        const startByte = all[start]
+        let size = 1
+        if ((startByte & 0xe0) === 0xc0) size = 2
+        else if ((startByte & 0xf0) === 0xe0) size = 3
+        else if ((startByte & 0xf8) === 0xf0) size = 4
+        if (all.length - start < size) complete = start
+      }
+
+      const text = decodeUtf8(all.subarray(0, complete))
+      pendingBytes = all.subarray(complete)
+      buffer += text
+      responseText += text
+
+      try {
+        parseEvents()
+      } catch (error) {
+        finish(reject, error)
+      }
+    }
+
+    const requestTask = uni.request({
+      url: `${baseUrl}/tutor/chat`,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'Authorization': `Bearer ${token}`,
+      },
+      data: JSON.stringify({ conversation_id: conversationId, content }),
+      enableChunked: true,
+      responseType: 'text',
+      timeout: 300000,
+      success(response) {
+        statusCode = response.statusCode
+        responseHeader = response.header || {}
+
+        if (statusCode === 401) {
           notifyUnauthorized()
         }
 
-        // 401 登录失效、404 会话不存在等，在这里就能拿到状态码和 detail
-        throw new Error(await readError(response, '发送失败'))
+        const contentType = (createHeaderGetter(responseHeader)('content-type') || '').toLowerCase()
+        if (statusCode < 200 || statusCode >= 300) {
+          const text = responseText || (typeof response.data === 'string' ? response.data : '')
+          readError(createResponseLike(statusCode, responseHeader, text), '发送失败')
+            .then((message) => finish(reject, new Error(message)))
+            .catch(() => finish(reject, new Error('发送失败')))
+          return
+        }
+
+        // App 端的 RequestTask 没有 onChunkReceived，只能在请求结束时拿到完整
+        // SSE 文本，这里补一个非流式兜底：一次性解析，界面会等回复完再显示。
+        if (!sawChunk && response.data) {
+          const fullText = typeof response.data === 'string'
+            ? response.data
+            : decodeUtf8(toUint8Array(response.data))
+          if (fullText) {
+            buffer += fullText
+            responseText += fullText
+            try {
+              parseEvents()
+            } catch (error) {
+              finish(reject, error)
+              return
+            }
+          }
+        }
+
+        if (!contentType.includes('text/event-stream') && !responseText.includes('data:')) {
+          finish(reject, new Error('服务端返回的不是流式响应'))
+          return
+        }
+
+        if (!receivedDone) {
+          finish(reject, new Error('回复没有正常结束，请重试'))
+          return
+        }
+
+        finish(resolve)
+      },
+      fail(error) {
+        finish(reject, new Error(error?.errMsg || '网络连接失败，请重试'))
+      },
+    })
+
+    // H5/微信小程序支持在流结束前拿到响应头；App 端没有时靠 success 兜底
+    requestTask.onHeadersReceived?.((response) => {
+      statusCode = response.statusCode
+      responseHeader = response.header || {}
+      const contentType = (createHeaderGetter(responseHeader)('content-type') || '').toLowerCase()
+
+      if (statusCode === 401) {
+        notifyUnauthorized()
       }
 
-      if (!contentType.includes('text/event-stream')) {
-        throw new Error('服务端返回的不是流式响应')
-      }
-    },
-
-    onmessage(message) {
-      if (message.data === DONE) {
-        receivedDone = true
+      if (statusCode === 404 && contentType.includes('text/html')) {
+        // 网关/隧道自己的 404，请求没有到达后端
+        requestTask.abort?.()
+        finish(reject, new Error('网关暂时不可用，请稍后重试'))
         return
       }
 
-      let event
-      try {
-        event = JSON.parse(message.data)
-      } catch {
-        // 单个脏事件不打断整个回复
-        console.warn('无法解析的 SSE 事件，已跳过：', message.data)
+      if ((statusCode < 200 || statusCode >= 300) && !contentType.includes('text/event-stream')) {
+        // 非流式错误响应：让 success 里的 readError 统一解析
         return
       }
 
-      if (event.type === 'content' && typeof event.content === 'string') {
-        onContent(event.content)
-      } else if (event.type === 'title' && event.title) {
-        onTitle(event.title)
-      } else if (event.type === 'audio_start') {
-        onAudioStart?.({
-          format: typeof event.format === 'string' ? event.format : '',
-          sampleRate: Number(event.sample_rate || event.sampleRate) || 0,
-        })
-      } else if (event.type === 'audio' && typeof event.audio === 'string') {
-        onAudio?.(event.audio)
-      } else if (event.type === 'error') {
-        // 后端以后如果用事件传业务错误，这里能接住
-        throw new Error(event.message || '服务端处理失败')
+      if (statusCode >= 200 && statusCode < 300 && !contentType.includes('text/event-stream')) {
+        requestTask.abort?.()
+        finish(reject, new Error('服务端返回的不是流式响应'))
       }
-    },
+    })
 
-    onclose() {
-      // 连接正常关闭，但没收到 [DONE]：说明流被截断了
-      if (!receivedDone) {
-        throw new Error('回复没有正常结束，请重试')
-      }
-    },
+    requestTask.onChunkReceived?.((response) => {
+      if (settled) return
+      onChunk(response.data)
+    })
 
-    // 关键：这个库默认失败后每 1 秒自动重连。
-    // /chat 每次调用都会把用户消息写进数据库，重连会造成重复消息，
-    // 所以除了“请求没到后端”的隧道 404，其他错误必须抛错阻止重试。
-    onerror(error) {
-      if (error instanceof TunnelUnavailableError) {
-        tunnelRetries += 1
-        return 600 * tunnelRetries
+    if (signal) {
+      if (signal.aborted) {
+        requestTask.abort?.()
+        finish(reject, new Error('请求已取消'))
+      } else {
+        signal.addEventListener?.('abort', () => {
+          requestTask.abort?.()
+          finish(reject, new Error('请求已取消'))
+        }, { once: true })
       }
-      throw error
-    },
+    }
   })
 }

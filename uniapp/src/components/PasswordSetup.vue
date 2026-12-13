@@ -5,6 +5,7 @@
 -->
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
@@ -66,11 +67,7 @@ async function save() {
       <div class="setup-card">
         <header class="setup-head">
           <span class="setup-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round">
-              <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
-              <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7M12 14v2.5" />
-            </svg>
+            <AppIcon name="icon-bb07365468" />
           </span>
           <div>
             <h2 id="setup-title" class="setup-title">设置密码</h2>
@@ -124,6 +121,7 @@ async function save() {
 
 .setup-card {
   width: min(100%, 420px);
+  max-height: calc(100vh - 40px);
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
   padding: 28px;
@@ -154,7 +152,9 @@ async function save() {
   color: #2f6b57;
 }
 
-.setup-icon svg {
+.setup-icon svg ,
+
+.setup-icon .app-icon {
   width: 23px;
   height: 23px;
 }

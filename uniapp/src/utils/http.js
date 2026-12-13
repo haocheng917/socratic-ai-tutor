@@ -22,11 +22,74 @@ export function notifyUnauthorized() {
   }
 }
 
+function getHeader(headers, name) {
+  if (!headers) return ''
+  const target = name.toLowerCase()
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === target) return headers[key]
+  }
+  return ''
+}
+
+// 把 uni.request 的返回包装成 fetch Response 的最小可用子集，
+// 让 fetchApi 的调用方（res.ok / res.status / res.json() / res.text()）不用改。
+function createUniResponse({ statusCode, data, header }) {
+  const text = typeof data === 'string'
+    ? data
+    : data === undefined || data === null
+      ? ''
+      : JSON.stringify(data)
+
+  return {
+    ok: statusCode >= 200 && statusCode < 300,
+    status: statusCode,
+    headers: {
+      get: (name) => getHeader(header, name),
+    },
+    text: async () => text,
+    json: async () => JSON.parse(text),
+    body: {
+      cancel: async () => {},
+    },
+  }
+}
+
+function uniRequest(input, init = {}) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: input,
+      method: (init.method || 'GET').toUpperCase(),
+      header: init.headers || {},
+      data: typeof init.body === 'string' ? init.body : init.body,
+      dataType: 'text',
+      timeout: 60000,
+      success(response) {
+        resolve(createUniResponse({
+          statusCode: response.statusCode,
+          data: response.data,
+          header: response.header,
+        }))
+      },
+      fail(error) {
+        const failure = new TypeError(error?.errMsg || 'Network request failed')
+        failure.cause = error
+        reject(failure)
+      },
+    })
+  })
+}
+
 // ChmlFrp 隧道空闲后，首个请求可能返回它自己的 HTML 404 页面。
 // 这种请求没有到达后端，可以安全重试；后端自己的 404 是 JSON，不会误重试。
 export async function fetchApi(input, init, { retries = TUNNEL_RETRY_LIMIT } = {}) {
   for (let attempt = 0; ; attempt += 1) {
-    const response = await fetch(input, init)
+    let response
+    // #ifdef H5
+    response = await fetch(input, init)
+    // #endif
+    // #ifndef H5
+    response = await uniRequest(input, init)
+    // #endif
 
     if (response.status === 401) {
       notifyUnauthorized()
@@ -85,7 +148,7 @@ export function toErrorMessage(error, fallback = '操作失败，请稍后重试
   if (!error) return fallback
   const message = typeof error === 'string' ? error : error.message
   if (!message) return fallback
-  if (error instanceof TypeError && /fetch|network/i.test(message)) {
+  if (error instanceof TypeError && /fetch|network|request:fail|timeout/i.test(message)) {
     return '无法连接服务器，请检查网络后重试'
   }
   return message

@@ -6,9 +6,11 @@
 -->
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
+import { isH5 } from '../utils/platform'
 
 const props = defineProps({
   mode: { type: String, required: true }, // 'username' | 'password'
@@ -132,6 +134,7 @@ function onKeydown(event) {
 }
 
 onMounted(async () => {
+  if (!isH5) return
   previousBodyOverflow = document.body.style.overflow
   document.body.style.overflow = 'hidden'
   document.addEventListener('keydown', onKeydown)
@@ -141,6 +144,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  if (!isH5) return
   document.body.style.overflow = previousBodyOverflow
   document.removeEventListener('keydown', onKeydown)
 })
@@ -152,26 +156,15 @@ onBeforeUnmount(() => {
       <section class="account-card" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
         <header class="account-head">
           <span class="account-icon" aria-hidden="true">
-            <svg v-if="isUsername" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="8" r="3.6" />
-              <path d="M5 20a7 7 0 0 1 14 0" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" stroke-linejoin="round">
-              <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
-              <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7M12 14v2.5" />
-            </svg>
+            <AppIcon name="icon-92ae22cf1a" v-if="isUsername" />
+            <AppIcon name="icon-bb07365468" v-else />
           </span>
           <div class="account-heading">
             <h2 id="account-modal-title" class="account-title">{{ title }}</h2>
             <p class="account-subtitle">{{ subtitle }}</p>
           </div>
           <button class="account-close" type="button" aria-label="关闭" :disabled="isPending" @click="requestClose">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <line x1="6" y1="6" x2="18" y2="18" />
-              <line x1="18" y1="6" x2="6" y2="18" />
-            </svg>
+            <AppIcon name="icon-9efaf664f7" />
           </button>
         </header>
 
@@ -238,6 +231,7 @@ onBeforeUnmount(() => {
 
 .account-card {
   width: min(100%, 430px);
+  max-height: calc(100vh - 40px);
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
   padding: 24px;
@@ -269,7 +263,9 @@ onBeforeUnmount(() => {
   color: #2f6b57;
 }
 
-.account-icon svg {
+.account-icon svg ,
+
+.account-icon .app-icon {
   width: 22px;
   height: 22px;
 }
@@ -310,7 +306,9 @@ onBeforeUnmount(() => {
   transition: background 0.16s ease, color 0.16s ease;
 }
 
-.account-close svg {
+.account-close svg ,
+
+.account-close .app-icon {
   width: 16px;
   height: 16px;
 }

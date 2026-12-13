@@ -1,4 +1,16 @@
+<script>
+// 小程序里 rich-text 默认只认组件自身的 wxss，markdown/KaTeX 全局样式进不去；
+// 开启 styleIsolation: shared 让 app.wxss 的样式也能作用到 rich-text 的 class 上。
+export default {
+  options: {
+    styleIsolation: 'shared',
+    addGlobalClass: true,
+  },
+}
+</script>
+
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { renderMarkdown } from '../utils/markdown'
 import { useChatStore } from '../stores/chat'
@@ -7,11 +19,20 @@ import { compressImage } from '../utils/image'
 import { streamChat } from '../utils/chatStream'
 import {
   base64ToBytes,
+  bytesToBase64,
+  mergeChunksToBytes,
   mergeChunksToObjectUrl,
+  NativeTtsAudioPlayer,
+  pcmChunksToWavBytes,
   pcmChunksToWavObjectUrl,
   TtsAudioPlayer,
+  writeAudioTempFile,
 } from '../utils/ttsAudio'
 import ErrorNotice from './ErrorNotice.vue'
+import { getStorage, setStorage, isH5, PLATFORM } from '../utils/platform'
+// #ifdef APP-PLUS
+import TtsBridge from './TtsBridge.vue'
+// #endif
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -27,18 +48,24 @@ const historyError = ref('')
 const showNextStepHint = ref(true)
 const isLoadingHistory = ref(false)
 const inputMessage = ref('')
-const chatBody = ref(null)
 const inputEl = ref(null)
 const playingAudioUrl = ref('')
-const autoRead = ref(localStorage.getItem('autoRead') !== '0')
-const audioPlayer = new TtsAudioPlayer()
+const autoRead = ref(getStorage('autoRead', '1') !== '0')
+const isApp = PLATFORM === 'app' || PLATFORM === 'app-plus'
+const supportsAudio = isH5 || PLATFORM === 'mp-weixin' || isApp
+const audioPlayer = isH5 ? new TtsAudioPlayer() : new NativeTtsAudioPlayer()
 
 audioPlayer.onended = () => {
   playingAudioUrl.value = ''
 }
 
-// 组件内创建过的 blob URL，卸载或切会话时统一释放，避免音频内存泄漏
+// H5 用 blob URL；App/小程序用内存里的音频字节 + 临时文件
 const audioUrls = new Set()
+const nativeAudio = new Map()
+let nativeAudioSeq = 0
+// App 端把音频通过 TtsBridge 的 renderjs 放到 webview 层播放
+const ttsPayload = ref(null)
+let ttsSeq = 0
 
 // 新建对话时选择教学方式，只有第一次 /tutor/start 会用到
 const tutorModes = [
@@ -57,6 +84,7 @@ const guideSteps = computed(() => (
 
 // 单选滑块支持左右方向键切换，和原生 radio 的行为保持一致
 function onModeKeydown(event) {
+  if (!isH5) return
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   event.preventDefault()
   const current = tutorModes.findIndex((mode) => mode.value === tutorMode.value)
@@ -82,6 +110,16 @@ function createAudioUrl(chunks, meta) {
   if (!chunks.length) return ''
 
   // 后端当前下发裸 PCM，需要补 WAV 头；如果后端直接下发 WAV/MP3 也能兼容
+  if (!isH5) {
+    const ext = meta.format === 'pcm' || meta.format === 'wav' ? 'wav' : 'mp3'
+    const bytes = meta.format === 'pcm'
+      ? pcmChunksToWavBytes(chunks, meta.sampleRate || 24000)
+      : mergeChunksToBytes(chunks)
+    const id = `audio-${++nativeAudioSeq}`
+    nativeAudio.set(id, { bytes, ext })
+    return id
+  }
+
   let url
   if (meta.format === 'pcm') {
     url = pcmChunksToWavObjectUrl(chunks, meta.sampleRate || 24000)
@@ -97,10 +135,22 @@ function createAudioUrl(chunks, meta) {
 
 function stopAudio() {
   audioPlayer.stop()
+  if (isApp) {
+    ttsSeq += 1
+    ttsPayload.value = { action: 'stop', seq: ttsSeq }
+  }
+  playingAudioUrl.value = ''
+}
+
+function onTtsEnded() {
   playingAudioUrl.value = ''
 }
 
 function releaseAudioUrls() {
+  if (!isH5) {
+    nativeAudio.clear()
+    return
+  }
   for (const url of audioUrls) {
     URL.revokeObjectURL(url)
   }
@@ -108,6 +158,7 @@ function releaseAudioUrls() {
 }
 
 function unlockAudio() {
+  if (!isH5) return
   // 在用户手势里解锁 AudioContext，之后 TTS 返回时才能自动播放
   audioPlayer.unlock().catch((error) => {
     console.warn('音频输出初始化失败：', error)
@@ -119,7 +170,34 @@ async function playAudio(message) {
 
   playingAudioUrl.value = message.audioUrl
   try {
-    await audioPlayer.play(message.audioUrl)
+    if (isH5) {
+      await audioPlayer.play(message.audioUrl)
+      return
+    }
+
+    const entry = nativeAudio.get(message.audioUrl)
+    if (!entry) {
+      playingAudioUrl.value = ''
+      return
+    }
+
+    if (isApp) {
+      ttsSeq += 1
+      ttsPayload.value = {
+        action: 'play',
+        seq: ttsSeq,
+        mime: entry.ext === 'wav' ? 'audio/wav' : 'audio/mpeg',
+        base64: bytesToBase64(entry.bytes),
+      }
+      return
+    }
+
+    const filePath = writeAudioTempFile(entry.bytes, entry.ext)
+    if (!filePath) {
+      playingAudioUrl.value = ''
+      return
+    }
+    audioPlayer.playFile(filePath)
   } catch (error) {
     console.error('音频播放失败：', error)
     playingAudioUrl.value = ''
@@ -129,8 +207,9 @@ async function playAudio(message) {
 function toggleAudio(message) {
   if (!message.audioUrl) return
 
-  // 再点一次正在播放的消息：停止
-  if (playingAudioUrl.value === message.audioUrl && audioPlayer.playing) {
+  // 再点一次正在播放的消息：停止。App 端的播放状态在 renderjs 里，
+  // 统一用 playingAudioUrl 判断即可。
+  if (playingAudioUrl.value === message.audioUrl) {
     stopAudio()
     return
   }
@@ -140,19 +219,22 @@ function toggleAudio(message) {
 
 function toggleAutoRead() {
   autoRead.value = !autoRead.value
-  localStorage.setItem('autoRead', autoRead.value ? '1' : '0')
+  setStorage('autoRead', autoRead.value ? '1' : '0')
   if (!autoRead.value) stopAudio()
 }
 
 onMounted(() => {
-  // 页面第一次触摸/点击时就解锁，这样图片上传后自动朗读也能正常出声
+  if (!isH5) return
+  // H5：页面第一次触摸/点击时解锁 AudioContext；App/小程序用原生音频，不需要解锁
   window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true })
   window.addEventListener('click', unlockAudio, { once: true })
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('pointerdown', unlockAudio)
-  window.removeEventListener('click', unlockAudio)
+  if (isH5) {
+    window.removeEventListener('pointerdown', unlockAudio)
+    window.removeEventListener('click', unlockAudio)
+  }
   stopAudio()
   releaseAudioUrls()
   audioPlayer.close()
@@ -335,7 +417,7 @@ async function requestChat(conversationId, content) {
     // 音频收完后挂到这条消息上，再按需自动朗读
     if (assistantMessage && chat.currentConversationId === conversationId && audioChunks.length) {
       assistantMessage.audioUrl = createAudioUrl(audioChunks, audioMeta)
-      if (autoRead.value && assistantMessage.audioUrl) {
+      if (autoRead.value && assistantMessage.audioUrl && supportsAudio) {
         playAudio(assistantMessage)
       }
     }
@@ -359,11 +441,15 @@ async function requestChat(conversationId, content) {
   }
 }
 
+const scrollTop = ref(0)
+let scrollSeq = 0
+
+// 三端统一用 scroll-view 的 scroll-top：DOM 的 scrollTop 在 App/小程序不可用。
+// 每次给一个更大的值，scroll-view 会自己夹到底部，同时保证 prop 变化能触发滚动。
 function scrollToBottom() {
   nextTick(() => {
-    if (chatBody.value) {
-      chatBody.value.scrollTop = chatBody.value.scrollHeight
-    }
+    scrollSeq += 1
+    scrollTop.value = 999999 + scrollSeq
   })
 }
 
@@ -385,6 +471,7 @@ function resizeInput() {
 watch(inputMessage, () => nextTick(resizeInput))
 
 async function upload(file) {
+  // #ifdef H5
   const formData = new FormData()
   formData.append('file', file)
 
@@ -405,13 +492,42 @@ async function upload(file) {
     throw new Error('上传失败：服务端未返回图片地址')
   }
   return data
+  // #endif
+
+  // #ifndef H5
+  const response = await new Promise((resolve) => {
+    uni.uploadFile({
+      url: `${baseUrl}/upload`,
+      filePath: file,
+      name: 'file',
+      header: {
+        'Authorization': `Bearer ${props.token}`
+      },
+      success: resolve,
+      fail: (error) => resolve({ statusCode: 0, data: error?.errMsg || '上传失败' }),
+    })
+  })
+
+  let data = null
+  try {
+    data = typeof response.data === 'string' ? JSON.parse(response.data) : response.data
+  } catch {
+    data = null
+  }
+
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw new Error(data?.detail || `上传失败（HTTP ${response.statusCode}）`)
+  }
+
+  if (!data || !data.key || !data.url) {
+    throw new Error('上传失败：服务端未返回图片地址')
+  }
+  return data
+  // #endif
 }
 
-async function onFileSelect(event) {
-  const file = event.target.files[0]
-  if (!file) return
-  event.target.value = ''
-
+// 选图后的完整流程：压缩 → 上传 → 建会话 → 发第一轮消息
+async function startUploadFlow(loadImage) {
   unlockAudio()
   isSending.value = true
   uploadError.value = ''
@@ -421,9 +537,7 @@ async function onFileSelect(event) {
   let requestStarted = false
 
   try {
-    // 先压缩再上传，避免大图走 frp 时超过网关超时
-    const uploadFile = await compressImage(file)
-    const img = await upload(uploadFile)
+    const img = await loadImage()
 
     // 1. 先建一个空会话，并把这次选择的教学方式交给后端
     const startRes = await fetchApi(`${baseUrl}/tutor/start`, {
@@ -478,12 +592,56 @@ async function onFileSelect(event) {
       // 会话已创建，留在对话页用输入框上方的错误条提示
       sendError.value = message
     }
-    // requestChat 内部会在文字输出结束时自己重置 isSending，
-    // 只有请求还没真正开始时才需要在这里恢复
     if (!requestStarted) {
       isSending.value = false
     }
   }
+}
+
+async function onFileSelect(event) {
+  const file = event.target.files[0]
+  if (!file) return
+  event.target.value = ''
+
+  await startUploadFlow(async () => {
+    // 先压缩再上传，避免大图走 frp 时超过网关超时
+    const compressed = await compressImage(file)
+    return upload(compressed)
+  })
+}
+
+// 非 H5：用 uni.chooseImage 选图；H5 由 label 里的 file input 处理
+function pickImage() {
+  // #ifndef H5
+  uni.chooseImage({
+    count: 1,
+    sizeType: ['compressed'],
+    success: (result) => {
+      const filePath = result.tempFilePaths && result.tempFilePaths[0]
+      if (!filePath) return
+      startUploadFlow(async () => {
+        const compressed = await compressImagePath(filePath)
+        return upload(compressed)
+      })
+    },
+  })
+  // #endif
+}
+
+// 非 H5 的图片压缩：优先用 uni.compressImage，失败就用原图
+function compressImagePath(filePath) {
+  return new Promise((resolve) => {
+    if (typeof uni.compressImage !== 'function') {
+      resolve(filePath)
+      return
+    }
+    uni.compressImage({
+      src: filePath,
+      quality: 85,
+      success: (result) => resolve(result.tempFilePath || filePath),
+      fail: () => resolve(filePath),
+    })
+  })
 }
 
 async function onSend() {
@@ -523,8 +681,13 @@ function onEnter(event) {
 
 <template>
   <div class="chat">
+    <!-- #ifdef APP-PLUS -->
+    <TtsBridge :payload="ttsPayload" @ended="onTtsEnded" />
+    <!-- #endif -->
     <template v-if="chat.currentConversationId !== null">
-      <div ref="chatBody" class="chat-body" aria-live="polite">
+      <scroll-view class="chat-body" scroll-y :scroll-top="scrollTop" :scroll-with-animation="true"
+        aria-live="polite">
+        <view class="chat-body-inner">
         <div v-if="isLoadingHistory" class="history-loading">
           <span class="spinner" aria-hidden="true"></span>
           正在加载对话…
@@ -547,22 +710,15 @@ function onEnter(event) {
               </template>
             </template>
             <button
-              v-if="msg.audioUrl"
+              v-if="msg.audioUrl && supportsAudio"
               class="audio-toggle"
               :class="{ playing: playingAudioUrl === msg.audioUrl }"
               type="button"
               :aria-label="playingAudioUrl === msg.audioUrl ? '暂停朗读' : '朗读这条回复'"
               @click="toggleAudio(msg)"
             >
-              <svg v-if="playingAudioUrl === msg.audioUrl" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M9 5v14M15 5v14" />
-              </svg>
-              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-              </svg>
+              <AppIcon name="icon-0262fe5579" v-if="playingAudioUrl === msg.audioUrl" aria-hidden="true" />
+              <AppIcon name="icon-c009ae9cdd" v-else aria-hidden="true" />
               <span>{{ playingAudioUrl === msg.audioUrl ? '暂停' : '朗读' }}</span>
             </button>
           </div>
@@ -583,21 +739,16 @@ function onEnter(event) {
             <span class="typing-label">正在想下一步…</span>
           </div>
         </div>
-      </div>
+        </view>
+      </scroll-view>
 
       <div class="chat-composer">
         <div v-if="showNextStepHint && !hasUserText && !isSending && !isLoadingHistory && !historyError"
           class="next-step-hint">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-            stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 18l6-6-6-6"></path>
-          </svg>
+          <AppIcon name="icon-8c67fdb2b7" aria-hidden="true" />
           <span><strong>轮到你了</strong>：在下方写下你的想法，按 Enter 发送。</span>
           <button class="next-step-close" type="button" aria-label="关闭提示" @click="showNextStepHint = false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-              aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18"></path>
-            </svg>
+            <AppIcon name="icon-7954ed40e8" aria-hidden="true" />
           </button>
         </div>
 
@@ -607,6 +758,7 @@ function onEnter(event) {
 
         <div class="chat-footer">
           <button
+            v-if="supportsAudio"
             class="auto-read-toggle"
             :class="{ active: autoRead }"
             type="button"
@@ -615,27 +767,15 @@ function onEnter(event) {
             :title="autoRead ? '自动朗读已开启' : '自动朗读已关闭'"
             @click="toggleAutoRead"
           >
-            <svg v-if="autoRead" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-              <path d="m16 9 5 6M21 9l-5 6" />
-            </svg>
+            <AppIcon name="icon-5fcc97feba" v-if="autoRead" aria-hidden="true" />
+            <AppIcon name="icon-61f3f67764" v-else aria-hidden="true" />
           </button>
           <textarea ref="inputEl" class="chat-input" rows="1" auto-height placeholder="写下你的想法，按 Enter 发送…" v-model="inputMessage"
             aria-label="输入消息" :disabled="isLoadingHistory" @input="resizeInput"
             @keydown.enter.exact="onEnter"></textarea>
           <button class="chat-send" type="button" aria-label="发送消息"
             :disabled="isSending || isLoadingHistory || !inputMessage.trim()" @click="onSend">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 19V5" />
-              <path d="M5 12l7-7 7 7" />
-            </svg>
+            <AppIcon name="icon-364c71e8eb" />
           </button>
         </div>
 
@@ -659,15 +799,12 @@ function onEnter(event) {
         <p class="mode-hint">{{ activeMode.hint }}</p>
       </div>
 
-      <label class="upload-card" :class="{ busy: isSending }">
+      <label class="upload-card" :class="{ busy: isSending }" @click="pickImage">
+        <!-- #ifdef H5 -->
         <input type="file" accept="image/*" :disabled="isSending" @change="onFileSelect">
+        <!-- #endif -->
         <span class="upload-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-            stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
-            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-            <path d="m21 15-4.5-4.5L7 20"></path>
-          </svg>
+          <AppIcon name="icon-69a16c0fe3" />
         </span>
         <span class="upload-copy">
           <span class="upload-card-title">选择题目照片</span>

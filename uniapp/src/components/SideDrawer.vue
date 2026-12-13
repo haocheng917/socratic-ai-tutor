@@ -1,10 +1,12 @@
 <script setup>
 
+import AppIcon from './AppIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import AccountEditModal from './AccountEditModal.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { useChatStore } from '../stores/chat.js'
+import { getWindowWidth, isH5 } from '../utils/platform'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const isOpen = defineModel()
@@ -129,7 +131,7 @@ async function loadUser() {
 function selectConversation(id, conversationTitle) {
   chat.selectConversation(id, conversationTitle)
   emit('selectConversation', id)
-  if (window.innerWidth <= 900) {
+  if (getWindowWidth() <= 900) {
     isOpen.value = false
   }
 }
@@ -164,13 +166,17 @@ async function loadConversations() {
 onMounted(() => {
   loadConversations()
   loadUser()
-  document.addEventListener('pointerdown', onDocumentPointerDown)
-  document.addEventListener('keydown', onDocumentKeydown)
+  if (isH5) {
+    document.addEventListener('pointerdown', onDocumentPointerDown)
+    document.addEventListener('keydown', onDocumentKeydown)
+  }
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocumentPointerDown)
-  document.removeEventListener('keydown', onDocumentKeydown)
+  if (isH5) {
+    document.removeEventListener('pointerdown', onDocumentPointerDown)
+    document.removeEventListener('keydown', onDocumentKeydown)
+  }
   clearTimeout(toastTimer)
 })
 
@@ -251,21 +257,14 @@ function onDocumentKeydown(event) {
       <header class="drawer-header">
         <div class="drawer-brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H8l-4 3V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />
-              <path d="M8 9h8M8 12.5h5" />
-            </svg>
+            <AppIcon name="icon-d2a54e9cad" />
           </span>
           <div class="brand-copy">
             <strong>启问</strong>
           </div>
         </div>
         <button class="close-btn" type="button" aria-label="收起侧栏" @click="isOpen = false">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-            stroke-linecap="round" stroke-linejoin="round">
-            <path d="m15 18-6-6 6-6"></path>
-          </svg>
+          <AppIcon name="icon-40a4b18750" />
         </button>
       </header>
 
@@ -292,11 +291,7 @@ function onDocumentKeydown(event) {
             </div>
             <button class="drawer-user-more" type="button" aria-haspopup="menu" :aria-expanded="isUserMenuOpen"
               aria-label="账号菜单" title="账号菜单" @click="toggleUserMenu">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="5" cy="12" r="1.7" />
-                <circle cx="12" cy="12" r="1.7" />
-                <circle cx="19" cy="12" r="1.7" />
-              </svg>
+              <AppIcon name="icon-112992919b" aria-hidden="true" />
             </button>
           </div>
           <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
@@ -310,11 +305,7 @@ function onDocumentKeydown(event) {
           </div>
 
           <button v-if="needPasswordSetup" class="drawer-user-setup" type="button" @click="emit('openPasswordSetup')">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 8v4.5M12 16h.01" />
-            </svg>
+            <AppIcon name="icon-4f33fe60fa" aria-hidden="true" />
             <span>设置密码</span>
           </button>
         </div>
@@ -328,11 +319,7 @@ function onDocumentKeydown(event) {
             </div>
             <button class="drawer-user-more" type="button" aria-haspopup="menu" :aria-expanded="isUserMenuOpen"
               aria-label="账号菜单" title="账号菜单" @click="toggleUserMenu">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <circle cx="5" cy="12" r="1.7" />
-                <circle cx="12" cy="12" r="1.7" />
-                <circle cx="19" cy="12" r="1.7" />
-              </svg>
+              <AppIcon name="icon-112992919b" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -341,30 +328,17 @@ function onDocumentKeydown(event) {
           <div v-if="isUserMenuOpen" class="drawer-user-menu" role="menu" aria-label="账号设置">
             <template v-if="user">
               <button class="drawer-user-menu-item" type="button" role="menuitem" @click="openSettings('username')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                  stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="8" r="3.6" />
-                  <path d="M5 20a7 7 0 0 1 14 0" />
-                </svg>
+                <AppIcon name="icon-92ae22cf1a" aria-hidden="true" />
                 <span>修改用户名</span>
               </button>
               <button class="drawer-user-menu-item" type="button" role="menuitem" @click="openSettings('password')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                  stroke-linejoin="round" aria-hidden="true">
-                  <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
-                  <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7M12 14v2.5" />
-                </svg>
+                <AppIcon name="icon-bb07365468" aria-hidden="true" />
                 <span>{{ user.has_password ? '修改密码' : '设置密码' }}</span>
               </button>
               <span class="drawer-user-menu-sep" role="separator" aria-hidden="true"></span>
             </template>
             <button class="drawer-user-menu-item is-danger" type="button" role="menuitem" @click="logoutFromMenu">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                stroke-linejoin="round" aria-hidden="true">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <path d="m16 17 5-5-5-5" />
-                <path d="M21 12H9" />
-              </svg>
+              <AppIcon name="icon-4b2f7abebf" aria-hidden="true" />
               <span>退出登录</span>
             </button>
           </div>
@@ -372,19 +346,12 @@ function onDocumentKeydown(event) {
       </div>
 
       <button class="new-btn membership-entry-btn" type="button" @click="emit('openMembershipPage')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 18h16M5 8l4 3 3-5 3 5 4-3-2 8H7L5 8Z" />
-        </svg>
+        <AppIcon name="icon-365c19be0f" aria-hidden="true" />
         <span>升级会员</span>
       </button>
 
       <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.4 1 1.1 1 1.9V17h5.2v-1.3c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z" />
-          <path d="M9.5 20.5h5" />
-        </svg>
+        <AppIcon name="icon-adeae9ba98" aria-hidden="true" />
         <span>知识薄弱点</span>
       </button>
 
@@ -411,10 +378,7 @@ function onDocumentKeydown(event) {
           <button v-for="conversation in conversations" :key="conversation.id" type="button" class="history-item"
             :class="{ active: chat.currentConversationId === conversation.id }" :title="conversation.title || '未命名对话'"
             @click="selectConversation(conversation.id, conversation.title)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15a2 2 0 0 1-2 2H8l-4 3V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />
-            </svg>
+            <AppIcon name="icon-5055090fcf" aria-hidden="true" />
             <span class="history-title">{{ conversation.title || '未命名对话' }}</span>
           </button>
         </template>

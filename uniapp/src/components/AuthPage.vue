@@ -7,6 +7,7 @@
 -->
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
@@ -267,12 +268,7 @@ async function handleSubmit() {
       <section class="auth-brand" aria-label="启问介绍">
         <a class="auth-logo" href="/">
           <span class="auth-logo-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round">
-              <path
-                d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9.8 9.8 0 0 1-3.2-.6L4 21l1.7-4.5A8 8 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" />
-              <path d="M9 10.5h6M9 13.5h3.5" />
-            </svg>
+            <AppIcon name="icon-7e65e6234e" />
           </span>
           <span>启问</span>
         </a>
@@ -417,7 +413,9 @@ async function handleSubmit() {
   --auth-accent: #2f6b57;
   --auth-accent-strong: #245444;
 
+  height: 100vh;
   height: 100dvh;
+  min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
   padding: 32px;
@@ -480,7 +478,9 @@ async function handleSubmit() {
   background: rgba(255, 255, 255, 0.11);
 }
 
-.auth-logo-mark svg {
+.auth-logo-mark svg ,
+
+.auth-logo-mark .app-icon {
   width: 21px;
   height: 21px;
 }

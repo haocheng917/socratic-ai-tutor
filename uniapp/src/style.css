@@ -35,6 +35,7 @@
   text-rendering: optimizeLegibility;
 }
 
+/* #ifdef H5 */
 * {
   box-sizing: border-box;
 }
@@ -52,6 +53,31 @@ body {
   color: var(--ink);
   background: var(--paper);
 }
+/* #endif */
+
+/* #ifndef H5 */
+page,
+view,
+text,
+image,
+button,
+input,
+textarea,
+navigator,
+label,
+form,
+scroll-view,
+rich-text {
+  box-sizing: border-box;
+}
+
+page {
+  height: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+}
+/* #endif */
 
 button,
 input,
@@ -61,6 +87,22 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+/* 三端统一的 SVG 图标：内联 <svg> 在 App/小程序不支持，这里用 mask 渲染 */
+.app-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: middle;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 
 /* =========================================================
@@ -88,6 +130,23 @@ body uni-button {
 body uni-button::after {
   display: none;
 }
+
+/* #ifndef H5 */
+button {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+
+button::after {
+  border: none;
+}
+/* #endif */
 
 /* uni-input / uni-textarea 的类和焦点都在外层自定义元素上，
    实际可聚焦的是内部原生控件，所以补 :focus-within 和内部 placeholder。 */
@@ -126,6 +185,7 @@ label:focus-visible {
 .layout-container {
   display: flex;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
   background: var(--paper);
@@ -204,7 +264,10 @@ label:focus-visible {
 }
 
 .icon-btn svg,
-.close-btn svg {
+
+.icon-btn .app-icon,
+.close-btn svg ,
+.close-btn .app-icon {
   display: block;
   width: 20px;
   height: 20px;
@@ -225,7 +288,9 @@ label:focus-visible {
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.new-btn svg {
+.new-btn svg ,
+
+.new-btn .app-icon {
   width: 16px;
   height: 16px;
 }
@@ -272,7 +337,9 @@ label:focus-visible {
   pointer-events: none;
 }
 
-.membership-entry-btn svg {
+.membership-entry-btn svg ,
+
+.membership-entry-btn .app-icon {
   color: #a67c1f;
 }
 
@@ -329,7 +396,9 @@ label:focus-visible {
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
-.drawer-gaps-btn svg {
+.drawer-gaps-btn svg ,
+
+.drawer-gaps-btn .app-icon {
   flex: none;
   width: 16px;
   height: 16px;
@@ -420,7 +489,9 @@ label:focus-visible {
   color: #fff;
 }
 
-.brand-mark svg {
+.brand-mark svg ,
+
+.brand-mark .app-icon {
   width: 20px;
   height: 20px;
 }
@@ -643,7 +714,9 @@ label:focus-visible {
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.drawer-user-more svg {
+.drawer-user-more svg ,
+
+.drawer-user-more .app-icon {
   flex: none;
   width: 16px;
   height: 16px;
@@ -692,7 +765,9 @@ label:focus-visible {
   transition: background 0.14s ease, color 0.14s ease;
 }
 
-.drawer-user-menu-item svg {
+.drawer-user-menu-item svg ,
+
+.drawer-user-menu-item .app-icon {
   flex: none;
   width: 16px;
   height: 16px;
@@ -705,7 +780,9 @@ label:focus-visible {
   color: var(--accent-strong);
 }
 
-.drawer-user-menu-item:hover svg {
+.drawer-user-menu-item:hover svg ,
+
+.drawer-user-menu-item:hover .app-icon {
   color: var(--accent);
 }
 
@@ -713,7 +790,9 @@ label:focus-visible {
   color: var(--danger);
 }
 
-.drawer-user-menu-item.is-danger svg {
+.drawer-user-menu-item.is-danger svg ,
+
+.drawer-user-menu-item.is-danger .app-icon {
   color: var(--danger);
 }
 
@@ -722,7 +801,9 @@ label:focus-visible {
   color: var(--danger-strong);
 }
 
-.drawer-user-menu-item.is-danger:hover svg {
+.drawer-user-menu-item.is-danger:hover svg ,
+
+.drawer-user-menu-item.is-danger:hover .app-icon {
   color: var(--danger-strong);
 }
 
@@ -827,14 +908,18 @@ label:focus-visible {
   color: var(--accent-strong);
 }
 
-.history-item svg {
+.history-item svg ,
+
+.history-item .app-icon {
   flex: none;
   width: 15px;
   height: 15px;
   color: var(--muted-soft);
 }
 
-.history-item:hover svg {
+.history-item:hover svg ,
+
+.history-item:hover .app-icon {
   color: var(--accent);
 }
 
@@ -930,14 +1015,16 @@ label:focus-visible {
 }
 
 .chat-body {
-  display: flex;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat-body-inner {
+  display: flex;
   flex-direction: column;
   gap: 16px;
-  min-height: 0;
   padding: 24px 2px 8px;
-  overflow-y: auto;
-  scroll-behavior: smooth;
 }
 
 .chat-body::-webkit-scrollbar,
@@ -1041,7 +1128,9 @@ label:focus-visible {
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
-.audio-toggle svg {
+.audio-toggle svg ,
+
+.audio-toggle .app-icon {
   width: 14px;
   height: 14px;
 }
@@ -1233,7 +1322,9 @@ label:focus-visible {
   color: var(--accent-strong);
 }
 
-.upload-icon svg {
+.upload-icon svg ,
+
+.upload-icon .app-icon {
   width: 20px;
   height: 20px;
 }
@@ -1351,7 +1442,9 @@ label:focus-visible {
   font-weight: 600;
 }
 
-.next-step-hint>svg {
+.next-step-hint>svg ,
+
+.next-step-hint>.app-icon {
   flex: none;
   width: 15px;
   height: 15px;
@@ -1383,7 +1476,9 @@ label:focus-visible {
   color: var(--accent-strong);
 }
 
-.next-step-close svg {
+.next-step-close svg ,
+
+.next-step-close .app-icon {
   width: 13px;
   height: 13px;
 }
@@ -1422,7 +1517,9 @@ label:focus-visible {
   transition: color 0.15s ease, background 0.15s ease;
 }
 
-.auto-read-toggle svg {
+.auto-read-toggle svg ,
+
+.auto-read-toggle .app-icon {
   width: 17px;
   height: 17px;
 }
@@ -1477,7 +1574,9 @@ uni-textarea.chat-input {
   transition: background 0.15s ease, opacity 0.15s ease;
 }
 
-.chat-send svg {
+.chat-send svg ,
+
+.chat-send .app-icon {
   width: 18px;
   height: 18px;
 }
@@ -1659,6 +1758,7 @@ uni-textarea.chat-input {
     top: 0;
     left: 0;
     width: 272px;
+    height: 100vh;
     height: 100dvh;
     border-right: 1px solid var(--line);
     transform: translateX(-102%);
@@ -1860,7 +1960,9 @@ uni-textarea.chat-input {
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.drawer-user-setup svg {
+.drawer-user-setup svg ,
+
+.drawer-user-setup .app-icon {
   flex: none;
   width: 12px;
   height: 12px;

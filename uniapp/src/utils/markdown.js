@@ -1,7 +1,9 @@
 // src/utils/markdown.js
 import MarkdownIt from 'markdown-it';
 import { katex } from '@mdit/plugin-katex';
+// #ifdef H5
 import DOMPurify from 'dompurify';
+// #endif
 // 千万别删这行，否则公式会变成乱码字体
 import 'katex/dist/katex.min.css';
 
@@ -68,6 +70,11 @@ const SANITIZE_CONFIG = {
 export function renderMarkdown(text) {
     if (!text) return '';
     const rawHtml = md.render(normalizeSvgBlocks(String(text)));
-    // 清洗 HTML，防止 XSS 注入
+    // H5 用 DOMPurify 清洗；App/小程序的逻辑层没有 DOM，DOMPurify 不可用
+    // #ifdef H5
     return DOMPurify.sanitize(rawHtml, SANITIZE_CONFIG);
+    // #endif
+    // #ifndef H5
+    return rawHtml;
+    // #endif
 }

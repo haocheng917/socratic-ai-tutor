@@ -1,4 +1,5 @@
 <script setup>
+import AppIcon from './AppIcon.vue'
 defineProps({
   message: { type: String, default: '' },
   title: { type: String, default: '出错了' },
@@ -11,12 +12,7 @@ defineEmits(['dismiss'])
 <template>
   <div v-if="message" class="error-notice" role="alert" aria-live="assertive">
     <span class="error-notice-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-        stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <line x1="12" y1="7.5" x2="12" y2="13" />
-        <line x1="12" y1="16.5" x2="12.01" y2="16.5" />
-      </svg>
+      <AppIcon name="icon-07af5a12d7" />
     </span>
 
     <div class="error-notice-body">
@@ -25,10 +21,7 @@ defineEmits(['dismiss'])
     </div>
 
     <button v-if="dismissible" class="error-notice-close" type="button" aria-label="关闭错误提示" @click="$emit('dismiss')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <line x1="6" y1="6" x2="18" y2="18" />
-        <line x1="18" y1="6" x2="6" y2="18" />
-      </svg>
+      <AppIcon name="icon-9efaf664f7" />
     </button>
   </div>
 </template>
@@ -58,7 +51,9 @@ defineEmits(['dismiss'])
   color: var(--danger, #b4453b);
 }
 
-.error-notice-icon svg {
+.error-notice-icon svg ,
+
+.error-notice-icon .app-icon {
   width: 15px;
   height: 15px;
 }
@@ -107,7 +102,9 @@ defineEmits(['dismiss'])
   outline-offset: 1px;
 }
 
-.error-notice-close svg {
+.error-notice-close svg ,
+
+.error-notice-close .app-icon {
   width: 14px;
   height: 14px;
 }

@@ -1,4 +1,5 @@
 <script setup>
+import AppIcon from '../../components/AppIcon.vue'
 import Chat from '../../components/Chat.vue'
 import SideDrawer from '../../components/SideDrawer.vue'
 import AuthPage from '../../components/AuthPage.vue'
@@ -9,10 +10,11 @@ import { useAuthStore } from '../../stores/auth'
 import { onUnauthorized } from '../../utils/http'
 import MembershipPage from '../../components/MembershipPage.vue'
 import KnowledgeGapsPage from '../../components/KnowledgeGapsPage.vue'
+import { getWindowWidth } from '../../utils/platform'
 
 const chat = useChatStore()
 const auth = useAuthStore()
-const isDrawerOpen = ref(window.innerWidth > 900)
+const isDrawerOpen = ref(getWindowWidth() > 900)
 const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
@@ -36,7 +38,7 @@ function onLogin(result) {
 
   auth.setToken(token)
   resetSession()
-  isDrawerOpen.value = window.innerWidth > 900
+  isDrawerOpen.value = getWindowWidth() > 900
 
   const needPasswordSetup = Boolean(result && typeof result === 'object' && result.needPasswordSetup)
   auth.setNeedPasswordSetup(needPasswordSetup)
@@ -69,7 +71,7 @@ function startNewChat() {
 // 知识薄弱点占据右侧主区域；手机上顺手收起抽屉
 function openKnowledgeGaps() {
   showKnowledgeGaps.value = true
-  if (window.innerWidth <= 900) {
+  if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
   }
 }
@@ -84,7 +86,7 @@ function openConversationFromGaps(conversation) {
   if (!conversation?.id) return
   chat.selectConversation(conversation.id, conversation.title)
   showKnowledgeGaps.value = false
-  if (window.innerWidth <= 900) {
+  if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
   }
 }
@@ -117,7 +119,8 @@ function onPasswordUpdated() {
 </script>
 
 <template>
-  <PasswordSetup v-if="auth.token && showPasswordSetup" :token="auth.token"
+  <view class="app-root">
+    <PasswordSetup v-if="auth.token && showPasswordSetup" :token="auth.token"
     @completed="onPasswordSetupCompleted" @skipped="closePasswordSetup" />
 
   <MembershipPage v-if="auth.token && showMembership" @close="showMembership = false" />
@@ -137,10 +140,7 @@ function onPasswordUpdated() {
         <header class="top-bar">
           <button class="icon-btn menu-btn" type="button" :aria-expanded="isDrawerOpen" aria-controls="app-sidebar"
             aria-label="切换对话列表" @click="isDrawerOpen = !isDrawerOpen">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 7h16M4 12h16M4 17h10"></path>
-            </svg>
+            <AppIcon name="icon-215735c139" />
           </button>
 
           <div class="top-bar-title">
@@ -148,18 +148,12 @@ function onPasswordUpdated() {
           </div>
 
           <button class="new-btn" type="button" @click="startNewChat">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 5v14M5 12h14"></path>
-            </svg>
+            <AppIcon name="icon-ce90d1cafc" aria-hidden="true" />
             <span>新对话</span>
           </button>
 
           <button class="new-btn membership-entry-btn" type="button" @click="openMembership">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 18h16M5 8l4 3 3-5 3 5 4-3-2 8H7L5 8Z" />
-            </svg>
+            <AppIcon name="icon-365c19be0f" aria-hidden="true" />
             <span>升级会员</span>
           </button>
         </header>
@@ -172,4 +166,5 @@ function onPasswordUpdated() {
         @openConversation="openConversationFromGaps" />
     </div>
   </div>
+  </view>
 </template>

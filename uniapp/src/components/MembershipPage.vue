@@ -6,6 +6,7 @@
 -->
 
 <script setup>
+import AppIcon from './AppIcon.vue'
 import { onMounted, ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http.js'
@@ -118,21 +119,13 @@ onMounted(getPlans)
   <div class="membership-page">
     <header class="membership-nav">
       <button class="membership-back" type="button" aria-label="返回对话" @click="$emit('close')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
+        <AppIcon name="icon-5ae68ab5eb" aria-hidden="true" />
         <span>返回</span>
       </button>
 
       <a class="membership-brand" href="/" aria-label="启问首页">
         <span class="membership-brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
-            stroke-linejoin="round">
-            <path
-              d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9.8 9.8 0 0 1-3.2-.6L4 21l1.7-4.5A8 8 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5Z" />
-            <path d="M9 10.5h6M9 13.5h3.5" />
-          </svg>
+          <AppIcon name="icon-78b315311b" />
         </span>
         <span>启问</span>
       </a>
@@ -195,11 +188,7 @@ onMounted(getPlans)
       </section>
 
       <p class="membership-footnote">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6l-7-3Z" />
-          <path d="m9.5 12 1.8 1.8 3.4-3.6" />
-        </svg>
+        <AppIcon name="icon-efacabf094" aria-hidden="true" />
         所有方案均支持随时取消；已购时长到期前权益持续有效。
       </p>
     </main>
@@ -219,7 +208,9 @@ onMounted(getPlans)
   --membership-accent-soft: #edf3f0;
   --membership-paper: #ffffff;
 
+  height: 100vh;
   height: 100dvh;
+  min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
   overflow-x: hidden;
@@ -384,7 +375,9 @@ onMounted(getPlans)
   color: var(--membership-accent-strong);
 }
 
-.membership-brand-mark svg {
+.membership-brand-mark svg ,
+
+.membership-brand-mark .app-icon {
   width: 18px;
   height: 18px;
 }
@@ -421,7 +414,9 @@ onMounted(getPlans)
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
-.membership-back svg {
+.membership-back svg ,
+
+.membership-back .app-icon {
   width: 16px;
   height: 16px;
 }
@@ -460,7 +455,9 @@ onMounted(getPlans)
   letter-spacing: 0.02em;
 }
 
-.membership-eyebrow svg {
+.membership-eyebrow svg ,
+
+.membership-eyebrow .app-icon {
   width: 12px;
   height: 12px;
 }
@@ -817,7 +814,9 @@ onMounted(getPlans)
   text-align: center;
 }
 
-.membership-footnote svg {
+.membership-footnote svg ,
+
+.membership-footnote .app-icon {
   flex: none;
   width: 14px;
   height: 14px;
@@ -880,7 +879,9 @@ onMounted(getPlans)
     height: 28px;
   }
 
-  .membership-brand-mark svg {
+  .membership-brand-mark svg ,
+
+  .membership-brand-mark .app-icon {
     width: 16px;
     height: 16px;
   }
