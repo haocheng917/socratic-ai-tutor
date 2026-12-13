@@ -1,4 +1,6 @@
-from sqlalchemy import select
+from decimal import Decimal
+
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from socratic_ai_tutor.models import Usage
@@ -46,3 +48,32 @@ class UsageRepository:
     @staticmethod
     async def get_usages(db: AsyncSession, conversation_id: int):
         return (await db.scalars(select(Usage).where(Usage.conversation_id == conversation_id))).all()
+
+    @staticmethod
+    async def get_costs_by_conversation_ids(
+        db: AsyncSession,
+        conversation_ids: list[int],
+    ) -> dict[int, tuple[Decimal, Decimal]]:
+        """一次查出多个会话的 LLM / TTS 花费，避免逐会话查询。"""
+        if not conversation_ids:
+            return {}
+
+        llm_cost = func.coalesce(
+            func.sum(case((Usage.type == "llm", Usage.cost), else_=0)),
+            0,
+        ).label("llm_cost")
+        tts_cost = func.coalesce(
+            func.sum(case((Usage.type == "tts", Usage.cost), else_=0)),
+            0,
+        ).label("tts_cost")
+
+        rows = await db.execute(
+            select(Usage.conversation_id, llm_cost, tts_cost)
+            .where(Usage.conversation_id.in_(conversation_ids))
+            .group_by(Usage.conversation_id)
+        )
+
+        return {
+            row.conversation_id: (row.llm_cost, row.tts_cost)
+            for row in rows
+        }
