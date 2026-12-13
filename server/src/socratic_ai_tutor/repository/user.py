@@ -1,9 +1,23 @@
+import secrets
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from socratic_ai_tutor.models import User
 
+import secrets
+
+async def generate_unique_username(db: AsyncSession):
+    for _ in range(10):
+        username = f"user_{secrets.randbelow(1_000_000):06d}"
+
+        result = await db.execute(
+            select(User.id).where(User.username == username)
+        )
+
+        if result.scalar_one_or_none() is None:
+            return username
 
 class UserRepository:
     @staticmethod
@@ -27,6 +41,8 @@ class UserRepository:
 
     @staticmethod
     async def create_user(db: AsyncSession, phone_number: str, username: str | None = None, hashed_password: str | None = None):
+        if username is None:
+            username = await generate_unique_username(db)
         user = User(phone_number=phone_number,
                     username=username, password=hashed_password)
         db.add(user)
