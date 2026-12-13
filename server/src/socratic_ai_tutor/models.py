@@ -38,6 +38,17 @@ class TutorConversation(Base):
     )
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
 
     user: Mapped["User"] = relationship(back_populates="conversations")
 
@@ -51,6 +62,11 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String, nullable=False)
     content: Mapped[Union[str, List[ChatCompletionContentPartParam]]
                     ] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False
+    )
 
     conversation: Mapped['TutorConversation'] = relationship(
         back_populates='messages')

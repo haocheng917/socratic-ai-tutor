@@ -272,6 +272,10 @@ async def get_history(conversation_id: int, user: User, db: AsyncSession):
 
 async def get_conversations(user: User):
     res = []
-    for conversation in user.conversations:
+    for conversation in sorted(
+        user.conversations,
+        key=lambda c: c.updated_at,
+        reverse=True
+    ):
         res.append({'id': conversation.id, 'title': conversation.title})
     return res
