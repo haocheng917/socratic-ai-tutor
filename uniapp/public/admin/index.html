@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>对话花费 · 管理后台</title>
+  <!--
+    管理后台：查看每个会话的 LLM / TTS 花费。
+
+    部署位置：client/public/admin/index.html
+    - vite build 会把 public/ 原样复制到 dist/，访问 /admin/ 即可打开
+    - 本地 dev：http://127.0.0.1:5173/admin/（/api 由 Vite 代理到 8000）
+
+    依赖接口：
+      1. POST /auth/password-login  { identifier, password }
+         返回纯 token 字符串（也兼容 { token } / { access_token }）
+      2. GET  /admin/conversations?page=1&page_size=20
+         需要 Bearer token 且用户 role = ADMIN
+         返回数组，或 { items, total }；单条字段：
+         { id, user, title, mode, llm_cost, tts_cost, total_cost?, created_at?/updated_at? }
+  -->
+  <style>
+    :root {
+      --paper: #ffffff;
+      --bg: #f6f8f6;
+      --ink: #1f2421;
+      --ink-soft: #3a403c;
+      --muted: #6a706b;
+      --muted-soft: #8d938e;
+      --line: #e5e7e3;
+      --line-strong: #d4d7d1;
+      --accent: #2f6b57;
+      --accent-strong: #245444;
+      --accent-soft: #edf3f0;
+      --danger: #b4453b;
+      --danger-soft: #fbf0ef;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(35, 40, 36, 0.04);
+      --shadow-md: 0 10px 30px -24px rgba(35, 40, 36, 0.35);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 32px 20px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei",
+        "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid rgba(47, 107, 87, 0.45);
+      outline-offset: 2px;
+    }
+    [hidden] { display: none !important; }
+
+    .shell { width: 100%; max-width: 1200px; margin: 0 auto; }
+
+    /* ============ 登录 ============ */
+    .login-wrap {
+      min-height: calc(100vh - 80px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      padding: 36px 32px 28px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 18px;
+    }
+
+    .login-card h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .login-card .sub {
+      margin: 0 0 26px;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    .field { margin-bottom: 16px; }
+
+    .field label {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 13px;
+      font-weight: 550;
+      color: var(--ink-soft);
+    }
+
+    .field input {
+      width: 100%;
+      height: 44px;
+      padding: 0 13px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 14px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .field input::placeholder { color: var(--muted-soft); }
+    .field input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(47, 107, 87, 0.12);
+      outline: none;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 40px;
+      padding: 0 16px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper);
+      color: var(--ink-soft);
+      font-size: 13.5px;
+      font-weight: 550;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-soft); border-color: #c9d8d1; color: var(--accent-strong); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      width: 100%;
+      height: 44px;
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+      font-size: 14.5px;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+
+    .alert {
+      margin: 0 0 16px;
+      padding: 10px 13px;
+      border: 1px solid #efd5d2;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .footnote {
+      margin: 22px 0 0;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted-soft);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .footnote code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font-size: 11.5px;
+    }
+
+    /* ============ 顶栏 ============ */
+    .topbar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .topbar h1 {
+      margin: 0 0 4px;
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .topbar .sub { margin: 0; color: var(--muted); font-size: 13.5px; }
+
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+
+    /* ============ 统计卡 ============ */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .stat {
+      padding: 16px 18px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+    }
+    .stat .label { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+    .stat .value {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+    .stat .value.accent { color: var(--accent-strong); }
+
+    /* ============ 表格面板 ============ */
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .search {
+      position: relative;
+      flex: 1 1 240px;
+      max-width: 320px;
+    }
+    .search svg {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted-soft);
+      pointer-events: none;
+    }
+    .search input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px 0 34px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper);
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+    .search input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(47, 107, 87, 0.12);
+      outline: none;
+    }
+
+    .toolbar-right { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+    .toolbar-right select {
+      height: 36px;
+      padding: 0 8px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper);
+      color: var(--ink-soft);
+      font-size: 13px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+
+    thead th {
+      padding: 11px 14px;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+      background: #fbfcfa;
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+    thead th.num { text-align: right; }
+
+    tbody td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #f0f2ee;
+      vertical-align: middle;
+      color: var(--ink-soft);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #fafcfa; }
+
+    .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    .cost-total { color: var(--accent-strong); font-weight: 600; }
+    .muted { color: var(--muted-soft); }
+
+    .conv-title {
+      display: block;
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .badge.direct { background: #f1f0f8; color: #55507a; }
+
+    .state-cell {
+      padding: 40px 16px !important;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+    }
+    .pager .info { color: var(--muted); font-size: 13px; }
+    .pager .buttons { display: flex; gap: 8px; }
+
+    .load-error { padding: 10px 14px; border-bottom: 1px solid #efd5d2; background: var(--danger-soft); color: var(--danger); font-size: 13px; }
+
+    @media (max-width: 860px) {
+      body { padding: 20px 14px 40px; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .login-card { padding: 28px 22px 22px; }
+    }
+    @media (max-width: 520px) {
+      .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .stat { padding: 14px; }
+      .stat .value { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- 登录 -->
+    <section id="login-view" class="login-wrap">
+      <div class="login-card">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 18h16M5 8l4 3 3-5 3 5 4-3-2 8H7L5 8Z" />
+          </svg>
+        </div>
+        <h1>对话花费</h1>
+        <p class="sub">使用管理员账号登录，查看每个会话的模型与语音花费。</p>
+
+        <p id="login-error" class="alert" role="alert" hidden></p>
+
+        <form id="login-form" novalidate>
+          <div class="field">
+            <label for="identifier">手机号 / 用户名</label>
+            <input id="identifier" name="identifier" type="text" autocomplete="username"
+              placeholder="请输入管理员账号" required />
+          </div>
+          <div class="field">
+            <label for="password">密码</label>
+            <input id="password" name="password" type="password" autocomplete="current-password"
+              placeholder="请输入密码" required />
+          </div>
+          <button id="login-btn" class="btn btn-primary" type="submit">登录</button>
+        </form>
+
+        <p class="footnote">
+          仅 <code>role = ADMIN</code> 的账号可访问。若提示无权限，请先在数据库里把该账号设为管理员。
+        </p>
+      </div>
+    </section>
+
+    <!-- 花费列表 -->
+    <section id="dashboard-view" hidden>
+      <header class="topbar">
+        <div>
+          <h1>对话花费</h1>
+          <p class="sub">按会话汇总大模型与语音合成的成本</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="refresh-btn" class="btn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" />
+            </svg>
+            刷新
+          </button>
+          <button id="logout-btn" class="btn" type="button">退出登录</button>
+        </div>
+      </header>
+
+      <div class="stats">
+        <div class="stat">
+          <p class="label">本页 LLM 花费</p>
+          <p class="value" id="stat-llm">¥0.0000</p>
+        </div>
+        <div class="stat">
+          <p class="label">本页 TTS 花费</p>
+          <p class="value" id="stat-tts">¥0.0000</p>
+        </div>
+        <div class="stat">
+          <p class="label">本页合计</p>
+          <p class="value accent" id="stat-total">¥0.0000</p>
+        </div>
+        <div class="stat">
+          <p class="label">本页会话数</p>
+          <p class="value" id="stat-count">0</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div id="load-error" class="load-error" role="alert" hidden></div>
+
+        <div class="toolbar">
+          <div class="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.2-3.2" />
+            </svg>
+            <input id="keyword" type="search" placeholder="按用户 / 标题筛选（本页）" aria-label="筛选本页会话" />
+          </div>
+          <div class="toolbar-right">
+            <label for="page-size">每页</label>
+            <select id="page-size">
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+            <span>条</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">会话</th>
+                <th scope="col">用户</th>
+                <th scope="col">标题</th>
+                <th scope="col">模式</th>
+                <th scope="col" class="num">LLM 花费</th>
+                <th scope="col" class="num">TTS 花费</th>
+                <th scope="col" class="num">合计</th>
+                <th scope="col" id="time-th" hidden>更新时间</th>
+              </tr>
+            </thead>
+            <tbody id="table-body">
+              <tr><td class="state-cell" colspan="8">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pager">
+          <span class="info" id="page-info">第 1 页</span>
+          <div class="buttons">
+            <button id="prev-btn" class="btn" type="button" disabled>上一页</button>
+            <button id="next-btn" class="btn" type="button" disabled>下一页</button>
+          </div>
+        </div>
+      </section>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict'
+
+      const API_BASE = '/api'
+      const TOKEN_KEY = 'socratic_admin_token'
+
+      const state = {
+        token: sessionStorage.getItem(TOKEN_KEY) || '',
+        page: 1,
+        pageSize: 20,
+        items: [],
+        total: null,
+        keyword: '',
+        loading: false,
+      }
+
+      const $ = (id) => document.getElementById(id)
+      const loginView = $('login-view')
+      const dashboardView = $('dashboard-view')
+      const loginForm = $('login-form')
+      const loginError = $('login-error')
+      const loadError = $('load-error')
+      const tableBody = $('table-body')
+      const pageInfo = $('page-info')
+      const prevBtn = $('prev-btn')
+      const nextBtn = $('next-btn')
+      const refreshBtn = $('refresh-btn')
+      const timeTh = $('time-th')
+
+      const MODE_LABELS = { socratic: '苏格拉底式', direct: '直答式' }
+
+      /* ---------- 工具 ---------- */
+
+      const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      }[ch]))
+
+      const toNumber = (value) => {
+        const num = Number(value)
+        return Number.isFinite(num) ? num : 0
+      }
+
+      // 展示 4 位小数，悬停可看完整精度
+      const money = (value) => '¥' + toNumber(value).toFixed(4)
+      const moneyTitle = (value) => '¥' + toNumber(value).toFixed(8)
+
+      const modeLabel = (mode) => MODE_LABELS[mode] || (mode ? String(mode) : '—')
+
+      const userName = (user) => {
+        if (user == null || user === '') return '—'
+        if (typeof user === 'string') return user
+        return user.username || user.phone_number || (user.id != null ? '#' + user.id : '—')
+      }
+
+      const timeOf = (item) => item.updated_at || item.created_at || ''
+
+      const formatTime = (value) => {
+        if (!value) return '—'
+        const date = new Date(value)
+        if (Number.isNaN(date.getTime())) return '—'
+        return date.toLocaleString('zh-CN', {
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hour12: false,
+        })
+      }
+
+      const emptyRow = (text) => {
+        const row = document.createElement('tr')
+        const cell = document.createElement('td')
+        cell.className = 'state-cell'
+        cell.colSpan = timeTh.hidden ? 7 : 8
+        cell.textContent = text
+        row.appendChild(cell)
+        return row
+      }
+
+      /* ---------- 登录态 ---------- */
+
+      const setToken = (token) => {
+        state.token = token
+        if (token) sessionStorage.setItem(TOKEN_KEY, token)
+        else sessionStorage.removeItem(TOKEN_KEY)
+      }
+
+      const showLogin = (message = '') => {
+        dashboardView.hidden = true
+        loginView.hidden = false
+        loginError.textContent = message
+        loginError.hidden = !message
+        $('password').value = ''
+      }
+
+      const showDashboard = () => {
+        loginView.hidden = true
+        dashboardView.hidden = false
+      }
+
+      const logout = (message = '') => {
+        setToken('')
+        state.items = []
+        state.total = null
+        state.page = 1
+        showLogin(message)
+      }
+
+      /* ---------- 请求 ---------- */
+
+      const readError = async (response, fallback) => {
+        try {
+          const data = await response.json()
+          const detail = data && data.detail
+          if (typeof detail === 'string' && detail.trim()) return detail
+          if (Array.isArray(detail) && detail.length) {
+            return detail.map((item) => item.msg || JSON.stringify(item)).join('；')
+          }
+        } catch {
+          /* 不是 JSON，使用状态码兜底 */
+        }
+        return fallback || ('请求失败（HTTP ' + response.status + '）')
+      }
+
+      async function login(identifier, password) {
+        const response = await fetch(API_BASE + '/auth/password-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier, password }),
+        })
+
+        const data = await response.json().catch(() => null)
+
+        if (!response.ok) {
+          if (response.status === 422) throw new Error('账号或密码格式不正确')
+          throw new Error(typeof data?.detail === 'string' ? data.detail : '登录失败，请检查账号和密码')
+        }
+
+        // 密码登录接口返回纯 token 字符串，这里兼容常见包装
+        const token = typeof data === 'string' ? data : (data && (data.token || data.access_token))
+        if (!token) throw new Error('登录失败：服务端未返回令牌')
+        return token
+      }
+
+      function normalizePayload(data) {
+        if (Array.isArray(data)) return { items: data, total: null }
+        const list = data && (data.items || data.data || data.conversations)
+        if (!Array.isArray(list)) return { items: [], total: null }
+        const total = Number.isFinite(Number(data.total)) ? Number(data.total) : null
+        return { items: list, total }
+      }
+
+      async function load() {
+        if (state.loading) return
+
+        state.loading = true
+        loadError.hidden = true
+        refreshBtn.disabled = true
+        updatePager()
+
+        if (!state.items.length) {
+          tableBody.replaceChildren(emptyRow('加载中…'))
+        }
+
+        try {
+          const query = new URLSearchParams({
+            page: String(state.page),
+            page_size: String(state.pageSize),
+          })
+          const response = await fetch(API_BASE + '/admin/conversations?' + query.toString(), {
+            headers: { Authorization: 'Bearer ' + state.token },
+          })
+
+          if (response.status === 401) {
+            logout('登录状态已失效，请重新登录')
+            return
+          }
+
+          if (response.status === 403) {
+            logout('当前账号不是管理员，无法查看花费数据')
+            return
+          }
+
+          if (response.status === 404) {
+            throw new Error('接口不存在（404）：请确认后端已注册 /admin/conversations，且路由前缀为 “/admin”')
+          }
+
+          if (!response.ok) {
+            throw new Error(await readError(response, '加载失败（HTTP ' + response.status + '）'))
+          }
+
+          const payload = normalizePayload(await response.json())
+          state.items = payload.items
+          state.total = payload.total
+          render()
+        } catch (error) {
+          const message = error instanceof TypeError
+            ? '无法连接服务器，请检查网络或后端是否已启动'
+            : (error?.message || '加载失败，请稍后重试')
+          loadError.textContent = message
+          loadError.hidden = false
+          if (!state.items.length) tableBody.replaceChildren(emptyRow('加载失败'))
+          updatePager()
+        } finally {
+          state.loading = false
+          refreshBtn.disabled = false
+          updatePager()
+        }
+      }
+
+      /* ---------- 渲染 ---------- */
+
+      function visibleItems() {
+        const keyword = state.keyword.trim().toLowerCase()
+        if (!keyword) return state.items
+        return state.items.filter((item) => {
+          const haystack = [
+            userName(item.user),
+            item.title,
+            modeLabel(item.mode),
+          ].join(' ').toLowerCase()
+          return haystack.includes(keyword)
+        })
+      }
+
+      function updateSummary(items) {
+        let llm = 0
+        let tts = 0
+        for (const item of items) {
+          llm += toNumber(item.llm_cost ?? item.llmCost)
+          tts += toNumber(item.tts_cost ?? item.ttsCost)
+        }
+        $('stat-llm').textContent = money(llm)
+        $('stat-llm').title = moneyTitle(llm)
+        $('stat-tts').textContent = money(tts)
+        $('stat-tts').title = moneyTitle(tts)
+        $('stat-total').textContent = money(llm + tts)
+        $('stat-total').title = moneyTitle(llm + tts)
+        $('stat-count').textContent = String(items.length)
+      }
+
+      function updatePager() {
+        const totalPages = state.total != null
+          ? Math.max(1, Math.ceil(state.total / state.pageSize))
+          : null
+
+        pageInfo.textContent = totalPages
+          ? '第 ' + state.page + ' / ' + totalPages + ' 页'
+          : '第 ' + state.page + ' 页'
+
+        prevBtn.disabled = state.loading || state.page <= 1
+
+        if (state.loading) {
+          nextBtn.disabled = true
+        } else if (totalPages != null) {
+          nextBtn.disabled = state.page >= totalPages
+        } else {
+          // 后端未返回总数时，用「本页是否满页」判断是否还有下一页
+          nextBtn.disabled = state.items.length < state.pageSize
+        }
+      }
+
+      function render() {
+        const items = visibleItems()
+        const showTime = state.items.some((item) => Boolean(timeOf(item)))
+
+        timeTh.hidden = !showTime
+        updateSummary(items)
+
+        if (!items.length) {
+          tableBody.replaceChildren(
+            emptyRow(state.items.length ? '本页没有匹配的会话' : '暂无会话数据'),
+          )
+        } else {
+          tableBody.innerHTML = items.map((item) => {
+            const llm = toNumber(item.llm_cost ?? item.llmCost)
+            const tts = toNumber(item.tts_cost ?? item.ttsCost)
+            const total = item.total_cost != null ? toNumber(item.total_cost) : llm + tts
+            const title = item.title || '（未命名会话）'
+            const mode = item.mode === 'direct' ? 'badge direct' : 'badge'
+            const time = showTime
+              ? '<td class="muted">' + escapeHtml(formatTime(timeOf(item))) + '</td>'
+              : ''
+
+            return '<tr>'
+              + '<td class="muted">#' + escapeHtml(item.id ?? '—') + '</td>'
+              + '<td>' + escapeHtml(userName(item.user)) + '</td>'
+              + '<td><span class="conv-title" title="' + escapeHtml(title) + '">'
+              + escapeHtml(title) + '</span></td>'
+              + '<td><span class="' + mode + '">' + escapeHtml(modeLabel(item.mode)) + '</span></td>'
+              + '<td class="num" title="' + moneyTitle(llm) + '">' + money(llm) + '</td>'
+              + '<td class="num" title="' + moneyTitle(tts) + '">' + money(tts) + '</td>'
+              + '<td class="num cost-total" title="' + moneyTitle(total) + '">' + money(total) + '</td>'
+              + time
+              + '</tr>'
+          }).join('')
+        }
+
+        updatePager()
+      }
+
+      /* ---------- 事件 ---------- */
+
+      loginForm.addEventListener('submit', async (event) => {
+        event.preventDefault()
+        loginError.hidden = true
+
+        const identifier = $('identifier').value.trim()
+        const password = $('password').value
+        const submitBtn = $('login-btn')
+
+        if (!identifier || !password) {
+          loginError.textContent = '请输入账号和密码'
+          loginError.hidden = false
+          return
+        }
+
+        submitBtn.disabled = true
+        submitBtn.textContent = '登录中…'
+
+        try {
+          const token = await login(identifier, password)
+          setToken(token)
+          sessionStorage.setItem('socratic_admin_identifier', identifier)
+          state.page = 1
+          state.items = []
+          state.total = null
+          showDashboard()
+          await load()
+        } catch (error) {
+          loginError.textContent = error?.message || '登录失败，请稍后重试'
+          loginError.hidden = false
+        } finally {
+          submitBtn.disabled = false
+          submitBtn.textContent = '登录'
+        }
+      })
+
+      refreshBtn.addEventListener('click', () => { load() })
+
+      $('logout-btn').addEventListener('click', () => { logout() })
+
+      $('keyword').addEventListener('input', (event) => {
+        state.keyword = event.target.value
+        render()
+      })
+
+      $('page-size').addEventListener('change', (event) => {
+        state.pageSize = Number(event.target.value) || 20
+        state.page = 1
+        load()
+      })
+
+      prevBtn.addEventListener('click', () => {
+        if (state.page <= 1 || state.loading) return
+        state.page -= 1
+        load()
+      })
+
+      nextBtn.addEventListener('click', () => {
+        if (nextBtn.disabled || state.loading) return
+        state.page += 1
+        load()
+      })
+
+      /* ---------- 启动 ---------- */
+
+      const savedIdentifier = sessionStorage.getItem('socratic_admin_identifier')
+      if (savedIdentifier) $('identifier').value = savedIdentifier
+
+      if (state.token) {
+        showDashboard()
+        load()
+      } else {
+        showLogin()
+      }
+    })()
+  </script>
+</body>
+</html>
