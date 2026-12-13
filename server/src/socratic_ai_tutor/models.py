@@ -72,6 +72,11 @@ class Message(Base):
         back_populates='messages')
 
 
+class UserRole(str, Enum):
+    USER = "user"
+    ADMIN = "admin"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -92,6 +97,12 @@ class User(Base):
     membership_expire_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True
+    )
+
+    role: Mapped[UserRole] = mapped_column(
+        SQLEnum(UserRole),
+        default=UserRole.USER,
+        nullable=False,
     )
 
     conversations: Mapped[list["TutorConversation"]] = relationship(
@@ -198,6 +209,7 @@ class Usage(Base):
         server_default=func.now()
     )
 
+
 class KnowledgeGap(Base):
     __tablename__ = 'knowledge_gaps'
 
@@ -217,6 +229,7 @@ class KnowledgeGap(Base):
     user: Mapped["User"] = relationship(
         back_populates="knowledge_gaps"
     )
+
 
 class KnowledgeGapOccurrence(Base):
     __tablename__ = 'knowledge_gap_occurrences'

@@ -1,7 +1,9 @@
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from socratic_ai_tutor.models import Usage
 from socratic_ai_tutor.utils.usage import calculate_llm_cost, calculate_tts_cost
+
 
 class UsageRepository:
     @staticmethod
@@ -40,3 +42,7 @@ class UsageRepository:
         await db.commit()
         await db.refresh(usage)
         return usage.id
+
+    @staticmethod
+    async def get_usages(db: AsyncSession, conversation_id: int):
+        return (await db.scalars(select(Usage).where(Usage.conversation_id == conversation_id))).all()

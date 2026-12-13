@@ -23,6 +23,15 @@ class TutorRepository:
         return await db.scalar(select(TutorConversation).options(selectinload(TutorConversation.messages)).where(TutorConversation.id == id))
 
     @staticmethod
+    async def get_conversations(db: AsyncSession, page: int, page_size: int):
+        return (await db.scalars(
+            select(TutorConversation)
+            .order_by(TutorConversation.updated_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )).all()
+
+    @staticmethod
     async def get_message(db: AsyncSession, id: int):
         return await db.get(Message, id)
 

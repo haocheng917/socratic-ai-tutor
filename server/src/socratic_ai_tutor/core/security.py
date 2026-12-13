@@ -11,6 +11,7 @@ from socratic_ai_tutor.core.database import get_db
 import jwt
 from jwt import PyJWTError
 
+from socratic_ai_tutor.models import User, UserRole
 from socratic_ai_tutor.repository.user import UserRepository
 
 security = HTTPBearer()
@@ -42,6 +43,16 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail="用户不存在")
     return user
 
+
+async def get_current_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=403,
+            detail="Permission denied",
+        )
+    return current_user
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
