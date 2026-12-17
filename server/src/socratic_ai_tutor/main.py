@@ -1,17 +1,30 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+import logging
 from contextlib import asynccontextmanager
 
-from socratic_ai_tutor.api import admin, auth, membership, knowledge_gap
-from .core.database import engine
-from .models import Base
-from .api import tutor, upload
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from socratic_ai_tutor.api import admin, auth, knowledge_gap, membership, tutor, upload
+from socratic_ai_tutor.core.config import settings
+from socratic_ai_tutor.core.database import engine
+from socratic_ai_tutor.models import Base
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # 生产环境只走 alembic 迁移；test/开发环境在基线迁移补齐前仍自动建表
+    if settings.APP_ENV != "production":
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    else:
+        logger.info("APP_ENV=production，跳过自动建表，请使用 alembic 迁移")
+    if settings.TEST_VERIFY_CODE:
+        logger.warning(
+            "TEST_VERIFY_CODE 已启用，任意手机号可用该验证码登录；"
+            "生产环境请将 TEST_VERIFY_CODE 设为空字符串"
+        )
     yield
     await engine.dispose()
 
@@ -19,8 +32,10 @@ app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origins,
+    # 接口使用 Authorization 头而非 Cookie，不需要携带凭据；
+    # 同时避免 allow_origins=["*"] + allow_credentials=True 的非法组合
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

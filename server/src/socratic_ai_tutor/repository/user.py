@@ -2,11 +2,9 @@ import secrets
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from socratic_ai_tutor.models import User
 
-import secrets
 
 async def generate_unique_username(db: AsyncSession):
     for _ in range(10):
@@ -19,11 +17,13 @@ async def generate_unique_username(db: AsyncSession):
         if result.scalar_one_or_none() is None:
             return username
 
+    raise ValueError("无法生成唯一用户名，请重试")
+
+
 class UserRepository:
     @staticmethod
     async def get_user_by_id(db: AsyncSession, user_id: int, for_update: bool = False):
-        stmt = select(User).options(selectinload(User.conversations),
-                                    selectinload(User.orders)).where(User.id == user_id)
+        stmt = select(User).where(User.id == user_id)
         if for_update:
             stmt = stmt.with_for_update()
         result = await db.execute(stmt)
@@ -47,5 +47,4 @@ class UserRepository:
                     username=username, password=hashed_password)
         db.add(user)
         await db.flush()
-        await db.commit()
         return user

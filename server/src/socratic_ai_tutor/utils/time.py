@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -9,7 +9,7 @@ def get_next_reset_time(now: datetime) -> datetime:
         minute=0,
         second=0,
         microsecond=0
-    ).astimezone(timezone.utc)
+    ).astimezone(UTC)
 
 
 HOLIDAYS = {

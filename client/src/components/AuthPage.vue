@@ -168,7 +168,7 @@ async function handleReset() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         phone_number: phone,
-        varify_code: verifyCode.value.trim(),
+        verify_code: verifyCode.value.trim(),
         new_password: newPassword.value,
       }),
     })
@@ -212,7 +212,7 @@ async function handleSubmit() {
       return
     }
     endpoint = `${baseUrl}/auth/phone-login`
-    payload = { phone_number: phone, varify_code: verifyCode.value.trim() }
+    payload = { phone_number: phone, verify_code: verifyCode.value.trim() }
   } else {
     if (!identifier.value.trim()) {
       errorMessage.value = '请输入手机号或用户名'

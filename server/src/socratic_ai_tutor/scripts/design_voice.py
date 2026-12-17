@@ -3,7 +3,6 @@ import os
 
 import dashscope
 
-
 client = dashscope.Client(
     api_key=os.getenv("TTS_API_KEY"),
     workspace=os.getenv("TTS_WORKSPACE"),

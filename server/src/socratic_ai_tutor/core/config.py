@@ -1,7 +1,11 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    APP_ENV: str = "development"
+
     # OSS
     OSS_REGION: str
     OSS_BUCKET: str
@@ -19,10 +23,18 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str
+    DATABASE_ECHO: bool = False
 
     # Security
     SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_DAYS: int = 7
+
+    # CORS：多个来源用逗号分隔；生产环境不要使用 "*"
+    CORS_ORIGINS: str = "*"
+
+    # 测试用万能验证码，生产环境务必留空
+    TEST_VERIFY_CODE: str = "9853"
 
     # SMS
     SMS_ACCESS_KEY_ID: str
@@ -31,6 +43,14 @@ class Settings(BaseSettings):
     # OSS expiration
     OSS_EXPIRE_DAYS: int = 7
 
+    # Redis
+    REDIS_HOST: str = "redis"
+    REDIS_PORT: int = 6379
+    REDIS_DB: int = 0
+
+    # 上传限制（字节）
+    MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
+
     @property
     def OSS_EXPIRE_SECONDS(self) -> int:
         return self.OSS_EXPIRE_DAYS * 86400
@@ -38,6 +58,10 @@ class Settings(BaseSettings):
     @property
     def REDIS_TTL_SECONDS(self) -> int:
         return self.OSS_EXPIRE_SECONDS - 3600
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
 
 settings = Settings()  # type: ignore

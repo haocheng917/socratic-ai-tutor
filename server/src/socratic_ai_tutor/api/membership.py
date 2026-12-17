@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.core.database import get_db
+from socratic_ai_tutor.core.security import get_current_admin, get_current_user
 from socratic_ai_tutor.models import User
 from socratic_ai_tutor.repository.order import OrderRepository
 from socratic_ai_tutor.repository.user import UserRepository
@@ -44,7 +44,11 @@ async def get_order(
 
 
 @router.post('/activate')
-async def activate_membership(order_id: int, db: AsyncSession = Depends(get_db)):
+async def activate_membership(
+    order_id: int,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+):
     order = await OrderRepository.get_order_by_id(
         db, order_id, for_update=True
     )

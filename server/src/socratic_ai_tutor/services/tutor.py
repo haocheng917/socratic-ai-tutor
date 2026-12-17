@@ -1,24 +1,27 @@
 import base64
-from datetime import datetime, timezone
+import logging
+from datetime import UTC, datetime
 from typing import cast
+
 import dashscope
 from fastapi import Depends, HTTPException
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from socratic_ai_tutor.core.security import get_current_user
+from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import get_db
+from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.models import Message, TutorConversation, TutorMode, User
 from socratic_ai_tutor.repository.knowledge_gap import KnowledgeGapRepository
+from socratic_ai_tutor.repository.tutor import TutorRepository
 from socratic_ai_tutor.repository.usage import UsageRepository
 from socratic_ai_tutor.services.membership import get_conversation_limit
 from socratic_ai_tutor.utils.message import resolve_messages_urls
 from socratic_ai_tutor.utils.stream import StreamMetadataParser
 from socratic_ai_tutor.utils.time import get_next_reset_time
 
-from ..core.config import settings
-from ..repository.tutor import TutorRepository
-from sqlalchemy.ext.asyncio import AsyncSession
+logger = logging.getLogger(__name__)
 
 client = AsyncOpenAI(api_key=settings.TUTOR_API_KEY,
                      base_url=settings.TUTOR_BASE_URL)
@@ -101,7 +104,7 @@ async def check_conversation_quota(
         if user.lifetime_conversations >= limit:
             raise HTTPException(403, "对话次数额度已用完")
     elif limit_type == 'daily':
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if user.daily_reset_at is None or now >= user.daily_reset_at:
             user.daily_reset_at = get_next_reset_time(now)
             user.daily_conversations = 0
@@ -169,7 +172,7 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
                 }
 
         if delta.reasoning_content:
-            print(delta.reasoning_content, end='')
+            logger.debug("%s", delta.reasoning_content)
 
         if chunk.usage:
             usage = chunk.usage
@@ -200,35 +203,51 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
     await db.flush()
 
     metadata = parser.get_metadata()
-
     subject = metadata.get('subject')
 
-    await TutorRepository.update_conversation(db, conversation, title, subject, usage.total_tokens if usage else None)
+    await TutorRepository.update_conversation(
+        db,
+        conversation,
+        title=title,
+        subject=subject,
+        tokens=usage.total_tokens if usage else None,
+    )
 
     message_id = conversation.messages[-1].id
 
-    for knowledge_gap in metadata['knowledge_gaps']:
-        await KnowledgeGapRepository().add_knowledge_gap(
+    knowledge_gaps = metadata.get('knowledge_gaps') or []
+    if not isinstance(knowledge_gaps, list):
+        knowledge_gaps = []
+    for knowledge_gap in knowledge_gaps:
+        description = (
+            knowledge_gap.get('description')
+            if isinstance(knowledge_gap, dict)
+            else None
+        )
+        if not description:
+            continue
+        await KnowledgeGapRepository.add_knowledge_gap(
             db, user.id, conversation.id, message_id,
-            subject=conversation.subject,
-            description=knowledge_gap['description'],
+            subject=conversation.subject or '其他',
+            description=description,
         )
 
     if usage is None:
-        raise ValueError("Usage not found")
-
-    assert usage.completion_tokens_details is not None
-    await UsageRepository.create_usage(
-        db, user.id, conversation.id, message_id,
-        type='llm',
-        model=settings.TUTOR_MODEL,
-        completion_tokens=usage.completion_tokens,
-        prompt_tokens=usage.prompt_tokens,
-        prompt_cache_miss_tokens=usage.prompt_cache_miss_tokens,  # type: ignore
-        prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
-        total_tokens=usage.total_tokens,
-        reasoning_tokens=usage.completion_tokens_details.reasoning_tokens,
-    )
+        # 少数渠道不返回 usage，此时不阻断回答，仅记录告警且不写计费记录
+        logger.warning("LLM 响应缺少 usage，跳过本次计费记录")
+    else:
+        details = usage.completion_tokens_details
+        await UsageRepository.create_usage(
+            db, user.id, conversation.id, message_id,
+            type='llm',
+            model=settings.TUTOR_MODEL,
+            completion_tokens=usage.completion_tokens,
+            prompt_tokens=usage.prompt_tokens,
+            prompt_cache_miss_tokens=usage.prompt_cache_miss_tokens,  # type: ignore
+            prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
+            total_tokens=usage.total_tokens,
+            reasoning_tokens=details.reasoning_tokens if details else None,
+        )
 
     if enable_tts:
         yield {
@@ -251,14 +270,16 @@ async def chat(conversation: TutorConversation, user: User, user_text, db: Async
                     "audio": base64.b64encode(chunk).decode("utf-8")
                 }
 
-            usage = session.usage
-            assert usage
-            await UsageRepository.create_usage(
-                db, user.id, conversation.id, conversation.messages[-1].id,
-                type='tts',
-                model=settings.TTS_MODEL,
-                characters=usage['characters']
-            )
+            tts_usage = session.usage
+            if tts_usage is None:
+                logger.warning("TTS 响应缺少 usage，跳过本次计费记录")
+            else:
+                await UsageRepository.create_usage(
+                    db, user.id, conversation.id, conversation.messages[-1].id,
+                    type='tts',
+                    model=settings.TTS_MODEL,
+                    characters=tts_usage['characters']
+                )
 
     await db.commit()
 
@@ -269,15 +290,16 @@ async def get_history(conversation_id: int, user: User, db: AsyncSession):
         raise HTTPException(status_code=404, detail="会话不存在")
     elif conversation.user_id != user.id:
         raise HTTPException(status_code=403, detail="无权访问该对话")
-    return resolve_messages_urls(conversation.messages)
+    messages = [
+        message for message in conversation.messages
+        if message.role != "system"
+    ]
+    return resolve_messages_urls(messages)
 
 
-async def get_conversations(user: User):
-    res = []
-    for conversation in sorted(
-        user.conversations,
-        key=lambda c: c.updated_at,
-        reverse=True
-    ):
-        res.append({'id': conversation.id, 'title': conversation.title})
-    return res
+async def get_conversations(user: User, db: AsyncSession):
+    conversations = await TutorRepository.get_conversations_by_user(db, user.id)
+    return [
+        {'id': conversation.id, 'title': conversation.title}
+        for conversation in conversations
+    ]

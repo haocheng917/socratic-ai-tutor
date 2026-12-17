@@ -2,7 +2,6 @@ from decimal import Decimal
 
 from socratic_ai_tutor.utils.time import is_peak_time
 
-
 LLM_PRICING = {
     "off_peak": {
         "cached_input": Decimal("0.02"),

@@ -1,4 +1,7 @@
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class StreamMetadataParser:
@@ -64,7 +67,7 @@ class StreamMetadataParser:
             try:
                 return json.loads(self.metadata)
             except (json.JSONDecodeError, TypeError):
-                print("Failed to parse metadata: %r", self.metadata)
+                logger.warning("metadata 解析失败: %r", self.metadata)
                 return {}
         else:
             return {'knowledge_gaps': []}

@@ -16,8 +16,15 @@ class OrderRepository:
         )
         db.add(order)
         await db.flush()
-        await db.commit()
         return order.id
+
+    @staticmethod
+    async def get_orders_by_user(db: AsyncSession, user_id: int):
+        return (await db.scalars(
+            select(Order)
+            .where(Order.user_id == user_id)
+            .order_by(Order.created_at.desc())
+        )).all()
 
     @staticmethod
     async def get_order_by_id(db: AsyncSession, id: int, user_id: int | None = None, for_update: bool = False):

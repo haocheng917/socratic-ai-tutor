@@ -1,14 +1,12 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from socratic_ai_tutor.models import Order, User
 from socratic_ai_tutor.repository.order import OrderRepository
 from socratic_ai_tutor.utils.time import get_next_reset_time
-
 
 MEMBERSHIP_PLANS = {
     'free': {
@@ -31,9 +29,9 @@ MEMBERSHIP_PLANS = {
         "conversation_limit_type": "daily",
         "conversation_token_limit": 10000,
         'describe': [
-            '每日 6 次对话',
+            '每日 10 次对话',
             '解锁记录知识薄弱点功能',
-            '单对话长度 8000 Token'
+            '单对话长度 10000 Token'
         ]
     },
     'pro': {
@@ -46,7 +44,7 @@ MEMBERSHIP_PLANS = {
         'describe': [
             '每日 20 次对话',
             '解锁记录知识薄弱点功能',
-            '单对话长度 10000 Token',
+            '单对话长度 1000000 Token',
             '升级时，当前会员剩余时间将按照原套餐与新套餐的价格比例折算，并计入新会员有效期。'
         ]
     },
@@ -64,17 +62,13 @@ async def create_membership_order(user: User, plan_code: str, db: AsyncSession):
     if plan is None:
         raise HTTPException(status_code=404, detail='套餐不存在')
 
-    return await OrderRepository.create_order(db, plan_code, plan, user.id)
+    order_id = await OrderRepository.create_order(db, plan_code, plan, user.id)
+    await db.commit()
+    return order_id
 
 
 async def get_membership_orders(user: User, db: AsyncSession):
-    orders = await db.scalars(
-        select(Order)
-        .where(Order.user_id == user.id)
-        .order_by(Order.created_at.desc())
-    )
-
-    return orders.all()
+    return await OrderRepository.get_orders_by_user(db, user.id)
 
 
 async def get_order(id: int, db: AsyncSession, user: User):
@@ -102,15 +96,19 @@ def convert_membership_time(
 
 
 async def activate_membership(user: User, order: Order):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     plan_code = order.plan_code
     plan = MEMBERSHIP_PLANS.get(plan_code)
 
     if plan is None or plan_code == 'free':
         raise HTTPException(status_code=404, detail='套餐不存在')
 
+    new_duration_days = plan['duration_days']
+    if not new_duration_days:
+        raise HTTPException(status_code=400, detail='套餐有效期配置异常')
+
     if user.membership_expire_at is None or user.membership_expire_at < now:
-        user.membership_expire_at = now + timedelta(days=plan['duration_days'])
+        user.membership_expire_at = now + timedelta(days=new_duration_days)
     else:
 
         if user.membership_plan == 'pro' and plan_code == 'plus':
@@ -118,19 +116,19 @@ async def activate_membership(user: User, order: Order):
 
         old_plan = MEMBERSHIP_PLANS.get(user.membership_plan)
 
-        if old_plan is None:
+        if old_plan is None or not old_plan['duration_days']:
             raise HTTPException(500, '当前会员套餐配置异常')
 
         remaining = user.membership_expire_at - now
         user.membership_expire_at = (
             now
-            + timedelta(days=plan['duration_days'])
+            + timedelta(days=new_duration_days)
             + convert_membership_time(
                 remaining,
                 old_plan['price'],
                 old_plan['duration_days'],
                 plan['price'],
-                plan['duration_days']
+                new_duration_days
             )
         )
 
@@ -139,7 +137,7 @@ async def activate_membership(user: User, order: Order):
 
 
 def get_effective_membership(user: User) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if (
         user.membership_plan == "free"
@@ -158,13 +156,18 @@ def get_conversation_limit(user: User):
     return plan["conversation_limit"], plan["conversation_limit_type"]
 
 
+def get_conversation_token_limit(user: User) -> int:
+    plan_code = get_effective_membership(user)
+    return int(MEMBERSHIP_PLANS[plan_code]["conversation_token_limit"])
+
+
 def get_conversation_quota(user: User) -> dict:
     """返回当前套餐的对话额度使用情况，供用户信息接口展示。"""
     plan_code = get_effective_membership(user)
     plan = MEMBERSHIP_PLANS[plan_code]
     limit = int(plan["conversation_limit"])
     limit_type = plan["conversation_limit_type"]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if limit_type == "daily":
         # 与 check_conversation_quota 保持一致：跨过重置时间后已用次数视为 0

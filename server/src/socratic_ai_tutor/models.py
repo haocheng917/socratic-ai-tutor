@@ -1,20 +1,19 @@
+from datetime import UTC, datetime
 from decimal import Decimal
-from enum import Enum
-from datetime import datetime, timezone
-from typing import List, Union
+from enum import StrEnum
 
+from openai.types.chat import ChatCompletionContentPartParam
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy import Enum as SQLEnum
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import JSONB
-from openai.types.chat import ChatCompletionContentPartParam
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
     pass
 
 
-class TutorMode(str, Enum):
+class TutorMode(StrEnum):
     SOCRATIC = "socratic"
     DIRECT = "direct"
 
@@ -24,8 +23,9 @@ class TutorConversation(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str | None] = mapped_column(String, nullable=True)
     subject: Mapped[str | None] = mapped_column(String, nullable=True)
-    messages: Mapped[list["Message"]] = relationship(
-        back_populates='conversation'
+    messages: Mapped[list[Message]] = relationship(
+        back_populates='conversation',
+        order_by="Message.id",
     )
     tutor_mode: Mapped[TutorMode] = mapped_column(
         SQLEnum(TutorMode),
@@ -40,17 +40,17 @@ class TutorConversation(Base):
         ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
         nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
         nullable=False
     )
 
-    user: Mapped["User"] = relationship(back_populates="conversations")
+    user: Mapped[User] = relationship(back_populates="conversations")
 
 
 class Message(Base):
@@ -60,19 +60,20 @@ class Message(Base):
         ForeignKey("tutor_conversations.id"), nullable=False)
 
     role: Mapped[str] = mapped_column(String, nullable=False)
-    content: Mapped[Union[str, List[ChatCompletionContentPartParam]]
-                    ] = mapped_column(JSONB, nullable=False)
+    content: Mapped[str | list[ChatCompletionContentPartParam]] = mapped_column(
+        JSONB, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
         nullable=False
     )
 
-    conversation: Mapped['TutorConversation'] = relationship(
+    conversation: Mapped[TutorConversation] = relationship(
         back_populates='messages')
 
 
-class UserRole(str, Enum):
+class UserRole(StrEnum):
     USER = "user"
     ADMIN = "admin"
 
@@ -105,13 +106,14 @@ class User(Base):
         nullable=False,
     )
 
-    conversations: Mapped[list["TutorConversation"]] = relationship(
+    conversations: Mapped[list[TutorConversation]] = relationship(
+        back_populates="user",
+        order_by="TutorConversation.updated_at.desc()",
+    )
+    orders: Mapped[list[Order]] = relationship(
         back_populates="user"
     )
-    orders: Mapped[list["Order"]] = relationship(
-        back_populates="user"
-    )
-    knowledge_gaps: Mapped[list["KnowledgeGap"]] = relationship(
+    knowledge_gaps: Mapped[list[KnowledgeGap]] = relationship(
         back_populates="user"
     )
 
@@ -124,13 +126,6 @@ class User(Base):
     daily_reset_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-
-    # tutor_mode: Mapped[TutorMode] = mapped_column(
-    #     SQLEnum(TutorMode),
-    #     default=TutorMode.SOCRATIC,
-    #     nullable=False
-    # )
-
 
 class Order(Base):
     __tablename__ = "orders"
@@ -156,10 +151,11 @@ class Order(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc)
+        default=lambda: datetime.now(UTC),
+        nullable=False,
     )
 
-    user: Mapped["User"] = relationship(back_populates="orders")
+    user: Mapped[User] = relationship(back_populates="orders")
 
 
 class Usage(Base):
@@ -171,11 +167,11 @@ class Usage(Base):
         ForeignKey("users.id"),
         index=True
     )
-    conversation_id: Mapped[int] = mapped_column(
+    conversation_id: Mapped[int | None] = mapped_column(
         ForeignKey("tutor_conversations.id"),
         nullable=True
     )
-    message_id: Mapped[int] = mapped_column(
+    message_id: Mapped[int | None] = mapped_column(
         ForeignKey("messages.id"),
         nullable=True
     )
@@ -206,7 +202,8 @@ class Usage(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        server_default=func.now()
+        server_default=func.now(),
+        nullable=False,
     )
 
 
@@ -219,14 +216,14 @@ class KnowledgeGap(Base):
         ForeignKey("users.id"),
         index=True
     )
-    occurrences: Mapped[list["KnowledgeGapOccurrence"]] = relationship(
+    occurrences: Mapped[list[KnowledgeGapOccurrence]] = relationship(
         back_populates="knowledge_gap"
     )
-    subject: Mapped[str] = mapped_column(String)
+    subject: Mapped[str] = mapped_column(String, nullable=False)
 
     description: Mapped[str] = mapped_column(String, nullable=False)
 
-    user: Mapped["User"] = relationship(
+    user: Mapped[User] = relationship(
         back_populates="knowledge_gaps"
     )
 
@@ -244,6 +241,6 @@ class KnowledgeGapOccurrence(Base):
         ForeignKey("messages.id")
     )
 
-    knowledge_gap: Mapped["KnowledgeGap"] = relationship(
+    knowledge_gap: Mapped[KnowledgeGap] = relationship(
         back_populates="occurrences"
     )

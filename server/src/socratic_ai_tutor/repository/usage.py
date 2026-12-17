@@ -41,8 +41,7 @@ class UsageRepository:
                                     completion_tokens or 0) if type == 'llm' else calculate_tts_cost(model, characters or 0)
         )
         db.add(usage)
-        await db.commit()
-        await db.refresh(usage)
+        await db.flush()
         return usage.id
 
     @staticmethod

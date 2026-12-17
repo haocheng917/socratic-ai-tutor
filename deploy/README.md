@@ -112,7 +112,8 @@ docker compose -f deploy/docker-compose.test.yml up -d --build
 
 ## 数据库
 
-当前 `alembic/versions` 还是空的，所以**应用启动时的 `create_all` 会建表**，第一次启动即可用。
+`alembic/versions` 目前还没有完整基线迁移，所以 test 环境仍由**应用启动时的 `create_all` 建表**，
+第一次启动即可用。`APP_ENV=production` 时不会自动建表，必须先补齐基线迁移并执行 `alembic upgrade head`。
 
 以后加了初始迁移，发布流程改成先迁移再启动：
 
@@ -161,7 +162,5 @@ docker compose -f deploy/docker-compose.test.yml down -v
 
 ## 已知待办
 
-- `services/oss.py` 里 Redis 地址还是写死的 `redis:6379/0`，compose 服务名刚好叫 `redis` 所以能跑；后续应改成 `REDIS_URL` 配置。
 - 后端还没有 `/healthz`，镜像和 compose 先用 `/` 做健康检查。
-- CORS 目前是 `*`；同源部署下不影响 test，前后端分域前要改成白名单。
-- `alembic` 还没有基线迁移，见上面“数据库”一节。
+- `alembic` 还没有完整基线迁移，见上面“数据库”一节；生产前必须补齐。

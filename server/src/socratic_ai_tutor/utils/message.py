@@ -1,6 +1,6 @@
 import copy
 
-from ..services.oss import StorageService
+from socratic_ai_tutor.services.oss import StorageService
 
 
 def resolve_messages_urls(messages: list) -> list[dict]:

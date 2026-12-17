@@ -1,24 +1,25 @@
+from datetime import UTC, datetime, timedelta
 
-from datetime import datetime, timedelta, timezone
-
+import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import PyJWTError
 from passlib.context import CryptContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import get_db
-import jwt
-from jwt import PyJWTError
-
 from socratic_ai_tutor.models import User, UserRole
 from socratic_ai_tutor.repository.user import UserRepository
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def create_access_token(user_id: int) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=7)
+    expire = datetime.now(UTC) + timedelta(
+        days=settings.ACCESS_TOKEN_EXPIRE_DAYS
+    )
 
     to_encode = {"sub": str(user_id), "exp": expire}
 
@@ -26,16 +27,25 @@ def create_access_token(user_id: int) -> str:
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: AsyncSession = Depends(get_db),
 ):
+    if credentials is None:
+        raise HTTPException(
+            status_code=401,
+            detail="请先登录",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     token = credentials.credentials
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         user_id = int(payload.get('sub'))
-    except (PyJWTError, TypeError):
-        raise HTTPException(status_code=401, detail="登录已过期，请重新登录",
-                            headers={"WWW-Authenticate": "Bearer"})
+    except (PyJWTError, TypeError, ValueError) as e:
+        raise HTTPException(
+            status_code=401,
+            detail="登录已过期，请重新登录",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from e
 
     user = await UserRepository.get_user_by_id(db, user_id)
 
@@ -53,8 +63,6 @@ async def get_current_admin(
             detail="Permission denied",
         )
     return current_user
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def get_password_hash(password: str):
