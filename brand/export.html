@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>启问 · 导出 PNG</title>
+  <style>
+    :root {
+      --paper: #fff;
+      --soft: #f8f9f7;
+      --ink: #1f2421;
+      --muted: #6a706b;
+      --line: #e5e7e3;
+      --accent: #2f6b57;
+      --accent-soft: #edf3f0;
+      --font: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background: var(--soft);
+    }
+
+    .wrap { max-width: 900px; margin: 0 auto; padding: 48px 24px 80px; }
+
+    h1 { font-size: 18px; letter-spacing: .08em; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13px; margin: 0 0 32px; line-height: 1.8; }
+
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+
+    .label { font-size: 12px; letter-spacing: .14em; color: var(--muted); margin-bottom: 12px; }
+
+    .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 16px;
+      cursor: pointer;
+      transition: .15s;
+    }
+
+    button:hover { border-color: var(--accent); color: var(--accent); }
+
+    button.on {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 240px;
+      border-radius: 12px;
+      background-image:
+        linear-gradient(45deg, #eef0ec 25%, transparent 25%),
+        linear-gradient(-45deg, #eef0ec 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eef0ec 75%),
+        linear-gradient(-45deg, transparent 75%, #eef0ec 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    .stage img { width: 160px; max-height: 160px; display: block; }
+
+    .sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .hint { font-size: 13px; color: var(--muted); line-height: 1.9; margin: 14px 0 0; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: var(--accent-soft);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #245444;
+    }
+
+    pre {
+      background: #1f2421;
+      color: #e8ecea;
+      padding: 16px;
+      border-radius: 10px;
+      overflow: auto;
+      font-size: 12px;
+      line-height: 1.9;
+    }
+
+    pre code { background: none; padding: 0; color: inherit; }
+
+    .status { font-size: 12px; color: var(--accent); margin-top: 10px; min-height: 18px; }
+
+    ol { padding-left: 20px; font-size: 13px; line-height: 2; color: #3a403c; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>启问 · 导出 PNG</h1>
+    <p class="sub">
+      选图形 → 选尺寸 → 下载。全部在浏览器本地完成，不联网、不上传。<br />
+      PNG 带透明通道；需要 JPG 的地方（比如某些后台只收 jpg），用系统自带的画图另存即可。
+    </p>
+
+    <section class="panel">
+      <div class="label">图形</div>
+      <div class="choices" id="artChoices"></div>
+      <div class="stage" style="margin-top:20px">
+        <img id="preview" alt="预览" />
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="label">尺寸（点击即下载）</div>
+      <div class="sizes" id="sizeButtons"></div>
+      <div class="status" id="status"></div>
+      <p class="hint">
+        常用对照：favicon <code>32</code> / <code>48</code>；应用商店图标 <code>512</code> / <code>1024</code>；
+        微信小程序头像 <code>144</code>；iOS <code>180</code>；分享卡片 <code>500×400</code>（用横版）。
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="label">命令行做法（有工具时更快）</div>
+      <pre><code># Inkscape
+inkscape logo-mark.svg -w 1024 -h 1024 -o logo-mark-1024.png
+
+# ImageMagick（需要 rsvg 或 inkscape 作为 delegate）
+magick -background none logo-mark.svg -resize 1024x1024 logo-mark-1024.png
+
+# Node（sharp）
+npx sharp-cli -i logo-mark.svg -o logo-mark-1024.png resize 1024 1024
+
+# 批量出 favicon 尺寸
+for s in 16 32 48 64 128 256; do
+  inkscape logo-mark.svg -w $s -h $s -o favicon-$s.png
+done</code></pre>
+      <p class="hint">
+        ICO 用 ImageMagick：<code>magick favicon-16.png favicon-32.png favicon-48.png favicon.ico</code><br />
+        WebP 用：<code>cwebp -q 90 logo-mark-512.png -o logo-mark.webp</code>
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="label">格式怎么选</div>
+      <ol>
+        <li><b>PNG</b>：标志、图标、需要透明的地方，一律用它。无损，边缘干净。</li>
+        <li><b>JPG</b>：只给必须收 jpg 的后台用，且一定垫白底——JPG 没有透明通道，透明区会变黑或变白。</li>
+        <li><b>WebP</b>：网页用，体积小；但老系统、部分审核后台不认。</li>
+        <li><b>ICO</b>：Windows 图标专用，多尺寸打包进一个文件。</li>
+        <li><b>SVG</b>：源文件，能改；别拿它去提交审核，很多后台不收。</li>
+      </ol>
+      <p class="hint">
+        尺寸只看像素，和 72dpi / 300dpi 无关——后台要 1024×1024，就是在说 1024 像素。
+      </p>
+    </section>
+  </div>
+
+  <script>
+    const SVG = {
+      mark: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><rect width="96" height="96" rx="22" fill="#2f6b57"/><path d="M30 70V38a10 10 0 0 1 10-10h16a10 10 0 0 1 10 10v32" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="41" y="43" width="14" height="14" rx="3" fill="#e8a25c"/></svg>`,
+      mono: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><path d="M30 70V38a10 10 0 0 1 10-10h16a10 10 0 0 1 10 10v32" fill="none" stroke="#1f2421" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="41" y="43" width="14" height="14" rx="3" fill="#1f2421"/></svg>`,
+      app: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="512" height="512"><rect width="96" height="96" rx="22" fill="#2f6b57"/><path d="M30 70V38a10 10 0 0 1 10-10h16a10 10 0 0 1 10 10v32" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="41" y="43" width="14" height="14" rx="3" fill="#e8a25c"/></svg>`,
+      maskable: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="512" height="512"><rect width="96" height="96" fill="#2f6b57"/><g transform="translate(9.6 9.6) scale(0.8)"><path d="M30 70V38a10 10 0 0 1 10-10h16a10 10 0 0 1 10 10v32" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="41" y="43" width="14" height="14" rx="3" fill="#e8a25c"/></g></svg>`,
+      lockup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" width="320" height="96"><rect width="96" height="96" rx="22" fill="#2f6b57"/><path d="M30 70V38a10 10 0 0 1 10-10h16a10 10 0 0 1 10 10v32" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="41" y="43" width="14" height="14" rx="3" fill="#e8a25c"/><g font-family="'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif"><text x="126" y="52" font-size="40" font-weight="600" letter-spacing="4" fill="#1f2421">启问</text><text x="128" y="78" font-size="12" letter-spacing="2.4" fill="#6a706b">好问题，比答案更重要</text></g></svg>`
+    };
+
+    const ART = [
+      { id: 'mark', label: '主标志', w: 96, h: 96 },
+      { id: 'mono', label: '单色', w: 96, h: 96 },
+      { id: 'app', label: '应用图标', w: 96, h: 96 },
+      { id: 'maskable', label: 'maskable', w: 96, h: 96 },
+      { id: 'lockup', label: '横版组合', w: 320, h: 96 }
+    ];
+
+    const SIZES = [16, 32, 48, 64, 128, 144, 180, 192, 256, 512, 1024];
+
+    let current = ART[0];
+
+    const preview = document.getElementById('preview');
+    const choices = document.getElementById('artChoices');
+    const sizeBox = document.getElementById('sizeButtons');
+    const status = document.getElementById('status');
+
+    function svgUrl(id) {
+      return URL.createObjectURL(new Blob([SVG[id]], { type: 'image/svg+xml' }));
+    }
+
+    ART.forEach(art => {
+      const b = document.createElement('button');
+      b.textContent = art.label;
+      b.onclick = () => {
+        current = art;
+        [...choices.children].forEach(c => c.classList.toggle('on', c === b));
+        preview.src = svgUrl(art.id);
+      };
+      if (art === current) b.classList.add('on');
+      choices.appendChild(b);
+    });
+    preview.src = svgUrl(current.id);
+
+    function fileName(art, width, height) {
+      return `qiwen-${art.id}-${width}x${height}.png`;
+    }
+
+    async function exportPng(art, width) {
+      const height = Math.round(width * art.h / art.w);
+      const url = svgUrl(art.id);
+      const img = new Image();
+      img.src = url;
+      try { await img.decode(); } catch (e) { await new Promise(r => { img.onload = r; }); }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(url);
+
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = fileName(art, width, height);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+      return `${width}×${height}`;
+    }
+
+    SIZES.forEach(size => {
+      const b = document.createElement('button');
+      b.textContent = size;
+      b.onclick = async () => {
+        const tag = await exportPng(current, size);
+        status.textContent = `已导出 ${current.label} ${tag}`;
+      };
+      sizeBox.appendChild(b);
+    });
+
+    const all = document.createElement('button');
+    all.textContent = '下载全部尺寸';
+    all.className = 'on';
+    all.onclick = async () => {
+      status.textContent = '正在导出…';
+      for (const s of SIZES) {
+        await exportPng(current, s);
+        await new Promise(r => setTimeout(r, 350));
+      }
+      status.textContent = '已导出全部尺寸；浏览器可能提示「允许下载多个文件」，选允许即可。';
+    };
+    sizeBox.appendChild(all);
+  </script>
+</body>
+
+</html>
