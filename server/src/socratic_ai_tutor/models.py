@@ -3,7 +3,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from openai.types.chat import ChatCompletionContentPartParam
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Float, UniqueConstraint, func
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -14,8 +14,11 @@ class Base(DeclarativeBase):
 
 
 class TutorMode(StrEnum):
-    SOCRATIC = "socratic"
-    DIRECT = "direct"
+    SOCRATIC = "socratic"      # 启发式讲题
+    DIRECT = "direct"          # 直接讲题
+    LEARNING = "learning"      # 学习知识点
+    TRAINING = "training"      # 专项训练
+    CORRECTION = "correction"  # 题目批改
 
 
 class TutorConversation(Base):
@@ -126,6 +129,7 @@ class User(Base):
     daily_reset_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
 
 class Order(Base):
     __tablename__ = "orders"
@@ -243,4 +247,48 @@ class KnowledgeGapOccurrence(Base):
 
     knowledge_gap: Mapped[KnowledgeGap] = relationship(
         back_populates="occurrences"
+    )
+
+
+class Student(Base):
+    __tablename__ = 'students'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True)
+    grade: Mapped[int] = mapped_column(Integer)
+    region: Mapped[str] = mapped_column(String)
+
+
+class KnowledgePoint(Base):
+    __tablename__ = 'knowledge_points'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    subject: Mapped[str] = mapped_column(String)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey('students.id')
+    )
+    mastery: Mapped[float] = mapped_column(Float, nullable=True)
+
+
+class KnowledgeRelation(Base):
+    __tablename__ = 'knowledge_relations'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    point_a_id: Mapped[int] = mapped_column(
+        ForeignKey('knowledge_points.id'), nullable=False)
+    point_b_id: Mapped[int] = mapped_column(
+        ForeignKey('knowledge_points.id'), nullable=False)
+    __table_args__ = (
+        CheckConstraint("point_a_id < point_b_id"),
+        UniqueConstraint("point_a_id", "point_b_id"),
+    )
+
+
+class Mistake(Base):
+    __tablename__ = 'mistakes'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    description: Mapped[str] = mapped_column(String, nullable=False)
+    point_id: Mapped[int | None] = mapped_column(
+        ForeignKey('knowledge_points.id'))
+    student: Mapped[int] = mapped_column(ForeignKey('students.id'))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now()
     )
