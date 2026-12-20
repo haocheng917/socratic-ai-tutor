@@ -7,20 +7,23 @@ def resolve_messages_urls(messages: list) -> list[dict]:
     new_messages = []
 
     for msg in messages:
-        content = copy.deepcopy(msg.content)
+        if hasattr(msg, 'content'):
+            content = copy.deepcopy(msg.content)
 
-        if isinstance(content, list):
-            for item in content:
-                if item.get("type") != "image_url":
-                    continue
+            if isinstance(content, list):
+                for item in content:
+                    if item.get("type") != "image_url":
+                        continue
 
-                item["image_url"]["url"] = StorageService.get_cached_url(
-                    item["image_url"]["url"]
-                )
+                    item["image_url"]["url"] = StorageService.get_cached_url(
+                        item["image_url"]["url"]
+                    )
 
-        new_messages.append({
-            "role": msg.role,
-            "content": content,
-        })
+            new_messages.append({
+                "role": msg.role,
+                "content": content,
+            })
+        else:
+            new_messages.append(msg)
 
     return new_messages

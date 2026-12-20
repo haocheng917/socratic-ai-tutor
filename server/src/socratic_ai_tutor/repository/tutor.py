@@ -54,13 +54,3 @@ class TutorRepository:
     @staticmethod
     async def get_message(db: AsyncSession, id: int):
         return await db.get(Message, id)
-
-    @staticmethod
-    async def update_conversation(db: AsyncSession, conversation: TutorConversation, title: str | None, subject: str | None, tokens: int | None = None):
-        if tokens is not None:
-            conversation.context_tokens = tokens
-        if title is not None:
-            conversation.title = title
-        if subject is not None:
-            conversation.subject = subject
-        await db.flush()

@@ -66,6 +66,11 @@ class Message(Base):
     content: Mapped[str | list[ChatCompletionContentPartParam]] = mapped_column(
         JSONB, nullable=False
     )
+    reasoning_content: Mapped[str] = mapped_column(
+        JSONB, nullable=True
+    )
+    tool_calls: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
+    tool_call_id: Mapped[str] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -288,7 +293,7 @@ class Mistake(Base):
     description: Mapped[str] = mapped_column(String, nullable=False)
     point_id: Mapped[int | None] = mapped_column(
         ForeignKey('knowledge_points.id'))
-    student: Mapped[int] = mapped_column(ForeignKey('students.id'))
+    student_id: Mapped[int] = mapped_column(ForeignKey('students.id'))
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now()
     )

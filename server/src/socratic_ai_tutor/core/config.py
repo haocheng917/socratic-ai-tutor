@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     TUTOR_API_KEY: str
     TUTOR_BASE_URL: str
     TUTOR_MODEL: str
+    MAX_TOOL_ROUNDS: int = 100
 
     # TTS
     TTS_API_KEY: str

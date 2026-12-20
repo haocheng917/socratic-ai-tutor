@@ -11,7 +11,7 @@ class KnowledgePointRepository:
         student_id: int,
         name: str,
         subject: str,
-        mastery: float | None
+        mastery: float | None = None
     ):
         knowledge_point = KnowledgePoint(
             name=name,
@@ -22,6 +22,13 @@ class KnowledgePointRepository:
         db.add(knowledge_point)
         await db.flush()
         return knowledge_point
+
+    @staticmethod
+    async def get_knowledge_point_by_id(
+        db: AsyncSession,
+        id: int,
+    ):
+        return await db.get(KnowledgePoint, id)
 
     @staticmethod
     async def search_knowledge_points(
@@ -59,10 +66,10 @@ class KnowledgePointRepository:
         subject: str,
         student_id: int,
     ):
-        return await db.scalars(
+        return (await db.scalars(
             select(KnowledgePoint)
             .where(
                 KnowledgePoint.student_id == student_id,
                 KnowledgePoint.subject == subject
             )
-        ).all()
+        )).all()
