@@ -4,9 +4,11 @@ import Chat from '../../components/Chat.vue'
 import SideDrawer from '../../components/SideDrawer.vue'
 import AuthPage from '../../components/AuthPage.vue'
 import PasswordSetup from '../../components/PasswordSetup.vue'
-import { onBeforeUnmount, ref } from 'vue'
+import StudentSetup from '../../components/StudentSetup.vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useChatStore } from '../../stores/chat'
 import { useAuthStore } from '../../stores/auth'
+import { useStudentStore } from '../../stores/student'
 import { onUnauthorized } from '../../utils/http'
 import MembershipPage from '../../components/MembershipPage.vue'
 import KnowledgeGapsPage from '../../components/KnowledgeGapsPage.vue'
@@ -14,22 +16,37 @@ import { getWindowWidth } from '../../utils/platform'
 
 const chat = useChatStore()
 const auth = useAuthStore()
+const student = useStudentStore()
 const isDrawerOpen = ref(getWindowWidth() > 900)
 const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
 const showKnowledgeGaps = ref(false)
+const showStudentManager = ref(false)
 // 登录接口返回 need_password_setup 时弹出的设置密码提示
 const showPasswordSetup = ref(false)
 
 function resetSession() {
   showMembership.value = false
   showKnowledgeGaps.value = false
+  showStudentManager.value = false
   conversations.value = []
   showPasswordSetup.value = false
   chat.reset()
   chatKey.value += 1
 }
+
+// 学生信息是导师功能的前置条件：登录后先拉取学生列表，没有学生就先登记。
+// 首次加载保留本地记住的当前学生，切换账号或退出登录时再清空。
+watch(
+  () => auth.token,
+  (token, previous) => {
+    showStudentManager.value = false
+    if (previous !== undefined) student.reset()
+    if (token) student.load(token)
+  },
+  { immediate: true },
+)
 
 function onLogin(result) {
   // 兼容旧调用：直接传 token 字符串
@@ -96,6 +113,18 @@ function openMembership() {
   showMembership.value = true
 }
 
+// 从侧栏打开学生信息弹窗，可切换当前学生或添加新学生
+function openStudentManager() {
+  if (!student.hasStudents) return
+  showStudentManager.value = true
+}
+
+// 切换或新增学生后，之前的对话是按旧学生信息开始的，直接回到新对话
+function onStudentChanged() {
+  showStudentManager.value = false
+  startNewChat()
+}
+
 // 用户从侧栏主动设置密码
 function openPasswordSetup() {
   if (!auth.needPasswordSetup) return
@@ -126,11 +155,29 @@ function onPasswordUpdated() {
   <MembershipPage v-if="auth.token && showMembership" @close="showMembership = false" />
   <AuthPage v-else-if="!auth.token" :notice="auth.notice" @login-success="onLogin" />
 
+  <div v-else-if="!student.loaded" class="student-gate" aria-live="polite">
+    <div class="student-gate-card">
+      <template v-if="student.error">
+        <p class="student-gate-title">没能加载学生信息</p>
+        <p class="student-gate-text">{{ student.error }}</p>
+        <button class="retry-btn" type="button" @click="student.load(auth.token)">再试一次</button>
+      </template>
+      <template v-else>
+        <span class="spinner" aria-hidden="true"></span>
+        <p class="student-gate-title">正在加载学生信息…</p>
+      </template>
+    </div>
+  </div>
+
+  <StudentSetup v-else-if="!student.hasStudents" :token="auth.token" :closable="false"
+    @changed="onStudentChanged" />
+
   <div v-else class="layout-container">
     <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
       :need-password-setup="auth.needPasswordSetup" @openMembershipPage="openMembership"
       @openKnowledgeGaps="openKnowledgeGaps" @openPasswordSetup="openPasswordSetup"
-      @passwordUpdated="onPasswordUpdated" @selectConversation="onSelectConversation" @logout="onLogout" />
+      @passwordUpdated="onPasswordUpdated" @selectConversation="onSelectConversation"
+      @openStudentSetup="openStudentManager" @logout="onLogout" />
 
     <div class="drawer-backdrop" :class="{ visible: isDrawerOpen }" aria-hidden="true" @click="isDrawerOpen = false">
     </div>
@@ -166,5 +213,8 @@ function onPasswordUpdated() {
         @openConversation="openConversationFromGaps" />
     </div>
   </div>
+
+  <StudentSetup v-if="auth.token && student.hasStudents && showStudentManager" :token="auth.token"
+    :closable="true" @close="showStudentManager = false" @changed="onStudentChanged" />
   </view>
 </template>

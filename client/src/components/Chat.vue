@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { renderMarkdown } from '../utils/markdown'
 import { useChatStore } from '../stores/chat'
+import { useStudentStore } from '../stores/student'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { compressImage } from '../utils/image'
 import { streamChat } from '../utils/chatStream'
@@ -16,6 +17,7 @@ import ErrorNotice from './ErrorNotice.vue'
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const chat = useChatStore()
+const student = useStudentStore()
 
 const props = defineProps(['token'])
 const appConversations = defineModel()
@@ -44,16 +46,22 @@ const audioUrls = new Set()
 const tutorModes = [
   { value: 'socratic', label: '苏格拉底式', hint: '用提问一步步引导你思考，不急着给答案。' },
   { value: 'direct', label: '直接讲解', hint: '直接讲清知识点和解题步骤，随时可以追问。' },
+  { value: 'learning', label: '学习知识点', hint: '系统讲解一个知识点的定义、原理和用法。' },
+  { value: 'training', label: '专项训练', hint: '围绕知识点出题，你作答后我再讲解和继续出题。' },
+  { value: 'correction', label: '题目批改', hint: '上传作业或解题过程，我帮你找出错误并讲解。' },
 ]
 const tutorMode = ref('socratic')
 const activeMode = computed(
   () => tutorModes.find((mode) => mode.value === tutorMode.value) || tutorModes[0],
 )
-const guideSteps = computed(() => (
-  tutorMode.value === 'direct'
-    ? ['上传题目照片', '我直接讲解思路', '你随时追问细节']
-    : ['上传题目照片', '我先问你一个问题', '你在下方回答，我继续追问']
-))
+const GUIDE_STEPS = {
+  socratic: ['上传题目照片', '我先问你一个问题', '你在下方回答，我继续追问'],
+  direct: ['上传题目照片', '我直接讲解思路', '你随时追问细节'],
+  learning: ['上传知识点照片', '我系统讲解知识点', '你随时追问细节'],
+  training: ['上传题目照片', '我出题让你练习', '你作答后我继续出题'],
+  correction: ['上传作业照片', '我批改并指出问题', '你订正后我再检查'],
+}
+const guideSteps = computed(() => GUIDE_STEPS[tutorMode.value] || GUIDE_STEPS.socratic)
 
 // 单选滑块支持左右方向键切换，和原生 radio 的行为保持一致
 function onModeKeydown(event) {
@@ -174,7 +182,7 @@ async function loadMessage() {
   historyError.value = ''
 
   try {
-    const res = await fetchApi(`${baseUrl}/tutor/history/${conversationId}`, {
+    const res = await fetchApi(`${baseUrl}/conversations/${conversationId}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${props.token}`
@@ -276,6 +284,7 @@ async function requestChat(conversationId, content) {
   streamingConversationId.value = conversationId
   streamText.value = ''
   isSending.value = true
+  const studentId = student.currentStudentId
 
   // 后端在文本流结束后按块下发 TTS 音频，这里先攒起来
   const audioChunks = []
@@ -307,10 +316,15 @@ async function requestChat(conversationId, content) {
   }
 
   try {
+    if (!studentId) {
+      throw new Error('请先完善学生信息后再开始对话')
+    }
+
     await streamChat({
       baseUrl,
       token: props.token,
       conversationId,
+      studentId,
       content,
       onContent(chunk) {
         streamText.value += chunk
@@ -409,6 +423,11 @@ async function onFileSelect(event) {
   if (!file) return
   event.target.value = ''
 
+  if (!student.currentStudentId) {
+    uploadError.value = '请先完善学生信息后再开始对话'
+    return
+  }
+
   unlockAudio()
   isSending.value = true
   uploadError.value = ''
@@ -429,7 +448,7 @@ async function onFileSelect(event) {
         'Authorization': `Bearer ${props.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ tutor_mode: tutorMode.value }),
+      body: JSON.stringify({ tutor_mode: tutorMode.value, student_id: student.currentStudentId }),
     })
 
     if (!startRes.ok) {
@@ -487,6 +506,10 @@ async function onSend() {
   if (isSending.value || isLoadingHistory.value) return
   if (!inputMessage.value.trim()) return
   if (!chat.currentConversationId) return
+  if (!student.currentStudentId) {
+    sendError.value = '请先完善学生信息后再发送消息'
+    return
+  }
 
   // 发送本身是用户手势，先解锁音频，保证本轮回复能自动朗读
   unlockAudio()
@@ -645,7 +668,6 @@ function onEnter(event) {
       <div class="mode-picker">
         <span class="mode-picker-label">教学方式</span>
         <div class="mode-switch" role="radiogroup" aria-label="选择教学方式">
-          <span class="mode-switch-thumb" :class="`is-${tutorMode}`" aria-hidden="true"></span>
           <button v-for="mode in tutorModes" :key="mode.value" class="mode-option"
             :class="{ active: tutorMode === mode.value }" type="button" role="radio"
             :aria-checked="tutorMode === mode.value" :tabindex="tutorMode === mode.value ? 0 : -1"

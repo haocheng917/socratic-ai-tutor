@@ -18,6 +18,7 @@ export async function streamChat({
   baseUrl,
   token,
   conversationId,
+  studentId,
   content,
   onContent,
   onTitle,
@@ -35,7 +36,7 @@ export async function streamChat({
       'Accept': 'text/event-stream',
       'Authorization': `Bearer ${token}`,
     },
-    body: JSON.stringify({ conversation_id: conversationId, content }),
+    body: JSON.stringify({ conversation_id: conversationId, student_id: studentId, content }),
     signal,
     // 这个库默认在页面隐藏时断开、切回来再重连；聊天请求不能这样
     openWhenHidden: true,

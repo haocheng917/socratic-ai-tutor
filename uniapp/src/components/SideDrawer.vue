@@ -6,6 +6,8 @@ import ErrorNotice from './ErrorNotice.vue'
 import AccountEditModal from './AccountEditModal.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { useChatStore } from '../stores/chat.js'
+import { useStudentStore } from '../stores/student.js'
+import { gradeLabel } from '../utils/students.js'
 import { getWindowWidth, isH5 } from '../utils/platform'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
@@ -16,8 +18,9 @@ const props = defineProps({
   // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
   needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'passwordUpdated', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
 const chat = useChatStore()
+const student = useStudentStore()
 
 // 账号菜单（三个点）与编辑弹窗
 const userMenuRef = ref(null)
@@ -143,7 +146,7 @@ async function loadConversations() {
   isLoading.value = true
   loadError.value = ''
   try {
-    const res = await fetchApi(`${baseUrl}/tutor/conversations`, {
+    const res = await fetchApi(`${baseUrl}/conversations/`, {
       method: 'get',
       headers: {
         'Content-Type': 'application/json',
@@ -343,6 +346,19 @@ function onDocumentKeydown(event) {
             </button>
           </div>
         </Transition>
+      </div>
+
+      <div v-if="student.currentStudent" class="drawer-student">
+        <div class="drawer-student-copy">
+          <span class="drawer-student-label">当前学生</span>
+          <strong class="drawer-student-name">{{ student.currentStudent.name || '未命名学生' }}</strong>
+          <span class="drawer-student-meta">
+            {{ gradeLabel(student.currentStudent.grade) }} · {{ student.currentStudent.region }}
+          </span>
+        </div>
+        <button class="drawer-student-switch" type="button" @click="emit('openStudentSetup')">
+          切换 / 添加
+        </button>
       </div>
 
       <button class="new-btn membership-entry-btn" type="button" @click="emit('openMembershipPage')">
