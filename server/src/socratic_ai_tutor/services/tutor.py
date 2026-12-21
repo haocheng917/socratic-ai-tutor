@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import get_db
 from socratic_ai_tutor.core.security import get_current_user
-from socratic_ai_tutor.models import Message, TutorConversation, TutorMode, User
+from socratic_ai_tutor.models import Message, Student, TutorConversation, TutorMode, User
 from socratic_ai_tutor.repository.knowledge_point import KnowledgePointRepository
 from socratic_ai_tutor.repository.knowledge_relation import KnowledgeRelationRepository
 from socratic_ai_tutor.repository.mistake import MistakeRepository
@@ -210,12 +210,12 @@ async def check_conversation_quota(
     return user
 
 
-async def start(user: User, tutor_mode: TutorMode, db: AsyncSession):
+async def start(user: User, student: Student, tutor_mode: TutorMode, db: AsyncSession):
     conversation = await TutorRepository.create_conversation(db, user.id, tutor_mode)
     conversation.messages.append(
         Message(
             role="system",
-            content=PROMPT[tutor_mode]
+            content=PROMPT[tutor_mode] + f"学生当前年级为{student.grade.label}，所在地区为{student.region}。"
         )
     )
 
@@ -226,7 +226,7 @@ async def start(user: User, tutor_mode: TutorMode, db: AsyncSession):
     return {"id": conversation.id}
 
 
-async def chat(conversation: TutorConversation, student: User, user_text, db: AsyncSession, enable_tts: bool = True):
+async def chat(conversation: TutorConversation, user: User, student: Student, user_text, db: AsyncSession, enable_tts: bool = True):
 
     async def set_subject(subject: str):
         conversation.subject = subject
@@ -252,7 +252,9 @@ async def chat(conversation: TutorConversation, student: User, user_text, db: As
             return "mastery取值在[0,1]"
         point = await KnowledgePointRepository.get_knowledge_point_by_id(db, point_id)
         if point is None:
-            return "请正确传入id"
+            return "请正确传入point_id"
+        if point.student_id != student.id:
+            return "请正确传入point_id"
         point.mastery = mastery
         await db.flush()
         return "Success"
@@ -260,7 +262,9 @@ async def chat(conversation: TutorConversation, student: User, user_text, db: As
     async def get_mastery(point_id: int):
         point = await KnowledgePointRepository.get_knowledge_point_by_id(db, point_id)
         if point is None:
-            return "请正确传入id"
+            return "请正确传入point_id"
+        if point.student_id != student.id:
+            return "请正确传入point_id"
         return point.mastery
 
     async def add_mistake(mistake: str, point_id: int | None = None):
@@ -276,7 +280,6 @@ async def chat(conversation: TutorConversation, student: User, user_text, db: As
 
     is_first_message = conversation.title is None
 
-    message_id = conversation.messages[-1].id
     llm = LLM({
         'set_subject': set_subject,
         'get_knowledge_point_id': get_knowledge_point_id,
@@ -291,26 +294,26 @@ async def chat(conversation: TutorConversation, student: User, user_text, db: As
         else:
             yield event
 
-    for msg in llm.delta_messages:
+    for msg, usage in llm.responses:
         conversation.messages.append(
             Message(**msg)
         )
+        await db.flush()
 
-        if 
-        conversation.context_tokens = usage.total_tokens
-        details = usage.completion_tokens_details
-        message_id += 1
-        await UsageRepository.create_usage(
-            db, student.id, conversation.id, message_id,
-            type='llm',
-            model=settings.TUTOR_MODEL,
-            completion_tokens=usage.completion_tokens,
-            prompt_tokens=usage.prompt_tokens,
-            prompt_cache_miss_tokens=usage.prompt_cache_miss_tokens,  # type: ignore
-            prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
-            total_tokens=usage.total_tokens,
-            reasoning_tokens=details.reasoning_tokens if details else None,
-        )
+        if usage:
+            conversation.context_tokens = usage.total_tokens
+            details = usage.completion_tokens_details
+            await UsageRepository.create_usage(
+                db, user.id, conversation.id, conversation.messages[-1].id,
+                type='llm',
+                model=settings.TUTOR_MODEL,
+                completion_tokens=usage.completion_tokens,
+                prompt_tokens=usage.prompt_tokens,
+                prompt_cache_miss_tokens=usage.prompt_cache_miss_tokens,  # type: ignore
+                prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
+                total_tokens=usage.total_tokens,
+                reasoning_tokens=details.reasoning_tokens if details else None,
+            )
     
     await db.flush()
 
@@ -345,7 +348,7 @@ async def chat(conversation: TutorConversation, student: User, user_text, db: As
                 logger.warning("TTS 响应缺少 usage，跳过本次计费记录")
             else:
                 await UsageRepository.create_usage(
-                    db, student.id, conversation.id, conversation.messages[-1].id,
+                    db, user.id, conversation.id, conversation.messages[-1].id,
                     type='tts',
                     model=settings.TTS_MODEL,
                     characters=tts_usage['characters']

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from socratic_ai_tutor.api import admin, auth, knowledge_gap, membership, tutor, upload
+from socratic_ai_tutor.api import admin, auth, conversation, knowledge_gap, membership, student, tutor, upload
 from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import engine
 from socratic_ai_tutor.models import Base
@@ -46,6 +46,8 @@ app.include_router(auth.router)
 app.include_router(membership.router)
 app.include_router(knowledge_gap.router)
 app.include_router(admin.router)
+app.include_router(conversation.router)
+app.include_router(student.router)
 
 @app.get('/')
 def root():

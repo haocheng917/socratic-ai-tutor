@@ -12,15 +12,30 @@ async def get_history(conversation_id: int, user: User, db: AsyncSession):
     conversation = await TutorRepository.get_conversation(db, conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="会话不存在")
-    elif conversation.user_id != user.id:
+    if conversation.user_id != user.id:
         raise HTTPException(status_code=403, detail="无权访问该对话")
-    messages = [
-        message for message in conversation.messages
-        if message.role != "system"
-    ]
-    return resolve_messages_urls(messages)
 
+    filtered = []
+    for message in conversation.messages:
+        if message.role not in ("user", "assistant"):
+            continue
 
+        if (
+            message.role == "assistant"
+            and not message.content
+        ):
+            continue
+
+        filtered.append(message)
+
+    messages = resolve_messages_urls(filtered)
+
+    for item in messages:
+        item.pop("tool_calls", None)
+        item.pop("tool_call_id", None)
+        item.pop("reasoning_content", None)
+
+    return messages
 async def get_conversations(user: User, db: AsyncSession):
     conversations = await TutorRepository.get_conversations_by_user(db, user.id)
     return [

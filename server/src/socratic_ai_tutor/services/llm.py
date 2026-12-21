@@ -19,8 +19,7 @@ class LLM:
         self.tools_map = tools_map
         self.title = None
         self.content = ""
-        self.delta_messages = []
-        self.usage = []
+        self.responses = []
 
     async def execute_tool(self, name: str, arguments: dict):
         if self.tools_map is None:
@@ -38,11 +37,13 @@ class LLM:
         title: bool
     ) -> AsyncGenerator[dict, None]:
         self.content = ""
+        self.title = None
+        self.responses = []
         for _ in range(settings.MAX_TOOL_ROUNDS):
             stream = await client.chat.completions.create(
                 model=settings.TUTOR_MODEL,
                 messages=cast(list[ChatCompletionMessageParam],
-                              resolve_messages_urls(messages + self.delta_messages)),
+                              resolve_messages_urls(messages + [m for m, _ in self.responses])),
                 tools=tools,
                 stream=True,
                 reasoning_effort=reasoning_effort,
@@ -57,10 +58,11 @@ class LLM:
             round_content = ""
             reasoning_content = ""
             tool_calls = []
+            usage = None
 
             async for chunk in stream:
                 if chunk.usage:
-                    self.usage.append(chunk.usage)
+                    usage = chunk.usage
 
                 if not chunk.choices:
                     continue
@@ -93,8 +95,9 @@ class LLM:
                     for call in delta.tool_calls:
                         index = call.index
 
-                        if index >= len(tool_calls):
-                            tool_calls.append({
+
+                    while len(tool_calls) <= index:
+                        tool_calls.append({
                                 "id": "",
                                 "type": "function",
                                 "function": {
@@ -103,50 +106,50 @@ class LLM:
                                 },
                             })
 
-                        current = tool_calls[index]
+                    current = tool_calls[index]
 
-                        if call.id:
-                            current["id"] += call.id
+                    if call.id:
+                        current["id"] += call.id
 
-                        if call.function:
-                            if call.function.name:
-                                current["function"]["name"] += call.function.name
+                    if call.function:
+                        if call.function.name:
+                            current["function"]["name"] += call.function.name
 
-                            if call.function.arguments:
-                                current["function"]["arguments"] += call.function.arguments
+                        if call.function.arguments:
+                            current["function"]["arguments"] += call.function.arguments
 
 
             if not tool_calls:
-                self.delta_messages.append({
+                self.responses.append(({
                     "role": "assistant",
                     "content": round_content,
                     "reasoning_content": reasoning_content,
-                })
+                }, usage))
                 yield {'type': 'done'}
                 return
 
-            self.delta_messages.append({
+            self.responses.append(({
                 "role": "assistant",
                 "content": round_content,
                 "reasoning_content": reasoning_content,
                 "tool_calls": tool_calls,
-            })
+            }, usage))
 
             for call in tool_calls:
                 try:
                     arguments = json.loads(call["function"]["arguments"])
                     result = await self.execute_tool(
                         name=call["function"]["name"],
-                        arguments=json.loads(call["function"]["arguments"]),
+                        arguments=arguments,
                     )
                 except Exception as e:
                     result = '参数解析错误'
 
-                self.delta_messages.append({
+                self.responses.append(({
                     "role": "tool",
                     "tool_call_id": call["id"],
                     "content": json.dumps(result, ensure_ascii=False),
-                })
+                }, None))
         yield {
             'type': 'error',
             'detail': '超出工具调用轮数'
