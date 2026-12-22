@@ -44,12 +44,15 @@ const props = defineProps(['token'])
 const appConversations = defineModel()
 
 const isSending = ref(false)
+const isUploading = ref(false)
 const uploadError = ref('')
 const sendError = ref('')
 const historyError = ref('')
 const showNextStepHint = ref(true)
 const isLoadingHistory = ref(false)
 const inputMessage = ref('')
+// 已上传、等待随下一条消息一起发送的图片
+const attachedImage = ref(null)
 const inputEl = ref(null)
 const playingAudioUrl = ref('')
 const autoRead = ref(getStorage('autoRead', '1') !== '0')
@@ -82,11 +85,11 @@ const activeMode = computed(
   () => tutorModes.find((mode) => mode.value === tutorMode.value) || tutorModes[0],
 )
 const GUIDE_STEPS = {
-  socratic: ['上传题目照片', '我先问你一个问题', '你在下方回答，我继续追问'],
-  direct: ['上传题目照片', '我直接讲解思路', '你随时追问细节'],
-  learning: ['上传知识点照片', '我系统讲解知识点', '你随时追问细节'],
-  training: ['上传题目照片', '我出题让你练习', '你作答后我继续出题'],
-  correction: ['上传作业照片', '我批改并指出问题', '你订正后我再检查'],
+  socratic: ['拍照或上传题目（也可以直接打字）', '我先问你一个问题', '你在下方回答，我继续追问'],
+  direct: ['拍照或上传题目（也可以直接打字）', '我直接讲解思路', '你随时追问细节'],
+  learning: ['拍照或上传知识点（也可以直接打字）', '我系统讲解知识点', '你随时追问细节'],
+  training: ['拍照或上传题目（也可以直接打字）', '我出题让你练习', '你作答后我继续出题'],
+  correction: ['拍照或上传作业（也可以直接打字）', '我批改并指出问题', '你订正后我再检查'],
 }
 const guideSteps = computed(() => GUIDE_STEPS[tutorMode.value] || GUIDE_STEPS.socratic)
 
@@ -313,6 +316,8 @@ watch(
     historyRequest += 1
     isLoadingHistory.value = false
     historyError.value = ''
+    attachedImage.value = null
+    uploadError.value = ''
     chat.messages = []
 
     if (newId) {
@@ -321,9 +326,36 @@ watch(
   },
 )
 
-const hasUserText = computed(() => chat.messages.some(
-  (message) => message.role === 'user' && typeof message.content === 'string',
+const hasUserText = computed(() => chat.messages.some((message) => message.role === 'user'))
+
+// 输入框在「发送中 / 上传图片 / 加载历史」时都不可发送
+const isBusy = computed(() => isSending.value || isUploading.value || isLoadingHistory.value)
+const canSend = computed(
+  () => !isBusy.value && (Boolean(inputMessage.value.trim()) || Boolean(attachedImage.value)),
+)
+const inputPlaceholder = computed(() => (
+  chat.currentConversationId === null
+    ? '拍下题目上传，或直接输入问题…'
+    : '写下你的想法，按 Enter 发送…'
 ))
+
+// 只有图片的消息用更紧凑的图片气泡样式
+function isMediaOnly(content) {
+  return Array.isArray(content)
+    && content.length > 0
+    && content.every((item) => item.type === 'image_url')
+}
+
+// 图片单独发送时用数组，纯文字保持字符串；图文混合时按「图片 + 文字」组织
+function buildMessageContent(text, image, imageUrlField) {
+  if (!image) return text
+  const parts = [{
+    type: 'image_url',
+    image_url: { url: image[imageUrlField] },
+  }]
+  if (text) parts.push({ type: 'text', text })
+  return parts
+}
 
 // 只有回复所属会话仍是当前会话时才展示流式内容，
 // 避免用户中途切换会话后旧回复串到新会话里
@@ -359,7 +391,7 @@ function updateConversationTitle(conversationId, nextTitle) {
 }
 
 // 调用 /tutor/chat，按 SSE 事件增量更新界面。
-// content 可以是纯文本，也可以是 OpenAI 多模态数组（图片）
+// content 可以是纯文本，也可以是 OpenAI 多模态数组（图片 / 图片+文字）
 async function requestChat(conversationId, content) {
   const requestId = ++streamRequestSeq
   activeTextRequestId = requestId
@@ -540,80 +572,21 @@ async function upload(file) {
   // #endif
 }
 
-// 选图后的完整流程：压缩 → 上传 → 建会话 → 发第一轮消息
-async function startUploadFlow(loadImage) {
-  if (!student.currentStudentId) {
-    uploadError.value = '请先完善学生信息后再开始对话'
-    return
-  }
+// 选择图片后先上传并显示在输入框上方，等用户点击发送再真正发起对话
+async function attachImage(loadImage) {
+  if (isBusy.value) return
 
-  unlockAudio()
-  isSending.value = true
   uploadError.value = ''
   sendError.value = ''
-
-  let conversationId = null
-  let requestStarted = false
-
+  isUploading.value = true
   try {
     const img = await loadImage()
-
-    // 1. 先建一个空会话，并把这次选择的教学方式交给后端
-    const startRes = await fetchApi(`${baseUrl}/tutor/start`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${props.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ tutor_mode: tutorMode.value, student_id: student.currentStudentId }),
-    })
-
-    if (!startRes.ok) {
-      throw new Error(await readError(startRes, '获取回复失败'))
-    }
-
-    const startData = await startRes.json()
-    conversationId = startData.id
-
-    // 2. 本地先展示用户上传的图片（界面用可访问的 url，后端记录 key）
-    skipNextLoad = true
-    historyError.value = ''
-    chat.currentConversationId = conversationId
-    chat.messages.push({
-      'role': 'user', 'content': [
-        {
-          "type": "image_url",
-          "image_url": { "url": img.url },
-        }
-      ]
-    })
-    if (appConversations.value) {
-      appConversations.value.push({ 'id': conversationId, 'title': null })
-    }
-
-    // 3. 图片作为第一轮用户消息发给 /tutor/chat，流式接收第一次引导
-    //    后端按 img.key 存库，读取历史时再换成可访问的 URL
-    requestStarted = true
-    await requestChat(conversationId, [
-      {
-        "type": "image_url",
-        "image_url": { "url": img.key },
-      }
-    ])
+    attachedImage.value = { key: img.key, url: img.url }
   } catch (error) {
     console.error(error)
-    const message = toErrorMessage(error, '上传失败，请重试')
-    if (conversationId === null) {
-      // 会话都没建起来，退回上传页展示错误
-      chat.messages = []
-      uploadError.value = message
-    } else {
-      // 会话已创建，留在对话页用输入框上方的错误条提示
-      sendError.value = message
-    }
-    if (!requestStarted) {
-      isSending.value = false
-    }
+    uploadError.value = toErrorMessage(error, '上传图片失败，请重试')
+  } finally {
+    isUploading.value = false
   }
 }
 
@@ -622,29 +595,51 @@ async function onFileSelect(event) {
   if (!file) return
   event.target.value = ''
 
-  await startUploadFlow(async () => {
+  await attachImage(async () => {
     // 先压缩再上传，避免大图走 frp 时超过网关超时
     const compressed = await compressImage(file)
     return upload(compressed)
   })
 }
 
-// 非 H5：用 uni.chooseImage 选图；H5 由 label 里的 file input 处理
+// 非 H5：用 uni.chooseImage 选图；H5 由按钮里的 file input 处理
 function pickImage() {
   // #ifndef H5
   uni.chooseImage({
     count: 1,
     sizeType: ['compressed'],
+    sourceType: ['album', 'camera'],
     success: (result) => {
       const filePath = result.tempFilePaths && result.tempFilePaths[0]
       if (!filePath) return
-      startUploadFlow(async () => {
+      attachImage(async () => {
         const compressed = await compressImagePath(filePath)
         return upload(compressed)
       })
     },
   })
   // #endif
+}
+
+async function startConversation() {
+  const res = await fetchApi(`${baseUrl}/tutor/start`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${props.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ tutor_mode: tutorMode.value, student_id: student.currentStudentId }),
+  })
+
+  if (!res.ok) {
+    throw new Error(await readError(res, '创建对话失败'))
+  }
+
+  const data = await res.json()
+  if (!data?.id) {
+    throw new Error('创建对话失败：服务端未返回会话编号')
+  }
+  return data.id
 }
 
 // 非 H5 的图片压缩：优先用 uni.compressImage，失败就用原图
@@ -664,9 +659,11 @@ function compressImagePath(filePath) {
 }
 
 async function onSend() {
-  if (isSending.value || isLoadingHistory.value) return
-  if (!inputMessage.value.trim()) return
-  if (!chat.currentConversationId) return
+  if (isBusy.value) return
+
+  const userText = inputMessage.value.trim()
+  const image = attachedImage.value
+  if (!userText && !image) return
   if (!student.currentStudentId) {
     sendError.value = '请先完善学生信息后再发送消息'
     return
@@ -675,22 +672,64 @@ async function onSend() {
   // 发送本身是用户手势，先解锁音频，保证本轮回复能自动朗读
   unlockAudio()
 
-  const conversationId = chat.currentConversationId
-  const userText = inputMessage.value.trim()
-
-  chat.messages.push({ 'role': 'user', 'content': userText })
-  inputMessage.value = ''
   sendError.value = ''
+  uploadError.value = ''
+
+  const isNewConversation = chat.currentConversationId === null
+  let conversationId = chat.currentConversationId
+  let requestStarted = false
+
+  // 立即清空输入区，失败时再恢复，操作手感与常见 AI 对话一致
+  inputMessage.value = ''
+  attachedImage.value = null
   nextTick(() => {
     resizeInput()
   })
 
   isSending.value = true
   try {
-    await requestChat(conversationId, userText)
+    if (isNewConversation) {
+      conversationId = await startConversation()
+      // 新建会话后不要按 conversationId 去拉历史，直接展示本轮消息
+      skipNextLoad = true
+      historyError.value = ''
+      chat.currentConversationId = conversationId
+      if (appConversations.value) {
+        appConversations.value.push({ id: conversationId, title: null })
+      }
+    }
+
+    // 本地展示用可访问的图片 url，发给后端时用图片 key
+    chat.messages.push({
+      role: 'user',
+      content: buildMessageContent(userText, image, 'url'),
+    })
+
+    requestStarted = true
+    await requestChat(
+      conversationId,
+      buildMessageContent(userText, image, 'key'),
+    )
   } catch (error) {
-    console.error('发送失败：', error)
-    sendError.value = toErrorMessage(error, '发送失败，请稍后重试')
+    console.error(error)
+    const message = toErrorMessage(
+      error,
+      isNewConversation ? '创建对话失败，请重试' : '发送失败，请稍后重试',
+    )
+    if (isNewConversation && !conversationId) {
+      // 会话还没建起来：把文字和图片还给用户，方便直接重试
+      if (!inputMessage.value) inputMessage.value = userText
+      if (!attachedImage.value) attachedImage.value = image
+      nextTick(() => {
+        resizeInput()
+      })
+    }
+    sendError.value = message
+    // requestChat 内部会自己重置 isSending；
+    // 只有请求还没真正开始时，才需要在这里恢复
+    if (!requestStarted) {
+      isSending.value = false
+    }
   }
 }
 
@@ -724,12 +763,15 @@ function onEnter(event) {
           <div class="avatar" aria-hidden="true">
             {{ msg.role === 'user' ? '我' : '问' }}
           </div>
-          <div class="bubble" :class="{ 'has-image': Array.isArray(msg.content) }">
+          <div class="bubble"
+            :class="{ 'has-image': Array.isArray(msg.content), 'media-only': isMediaOnly(msg.content) }">
             <div v-if="typeof msg.content === 'string'" class="markdown-body" v-html="renderMarkdown(msg.content)">
             </div>
             <template v-else-if="Array.isArray(msg.content)">
               <template v-for="(item, itemIndex) in msg.content" :key="itemIndex">
                 <img v-if="item.type === 'image_url'" :src="item.image_url.url" alt="上传的题目图片" class="image" />
+                <div v-else-if="item.type === 'text'" class="markdown-body"
+                  v-html="renderMarkdown(item.text || '')"></div>
               </template>
             </template>
             <button
@@ -765,48 +807,11 @@ function onEnter(event) {
         </view>
       </scroll-view>
 
-      <div class="chat-composer">
-        <div v-if="showNextStepHint && !hasUserText && !isSending && !isLoadingHistory && !historyError"
-          class="next-step-hint">
-          <AppIcon name="icon-8c67fdb2b7" aria-hidden="true" />
-          <span><strong>轮到你了</strong>：在下方写下你的想法，按 Enter 发送。</span>
-          <button class="next-step-close" type="button" aria-label="关闭提示" @click="showNextStepHint = false">
-            <AppIcon name="icon-7954ed40e8" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div v-if="sendError" class="composer-error">
-          <ErrorNotice title="消息没发出去" :message="sendError" @dismiss="sendError = ''" />
-        </div>
-
-        <div class="chat-footer">
-          <button
-            v-if="supportsAudio"
-            class="auto-read-toggle"
-            :class="{ active: autoRead }"
-            type="button"
-            :aria-pressed="autoRead"
-            :aria-label="autoRead ? '关闭自动朗读' : '开启自动朗读'"
-            :title="autoRead ? '自动朗读已开启' : '自动朗读已关闭'"
-            @click="toggleAutoRead"
-          >
-            <AppIcon name="icon-5fcc97feba" v-if="autoRead" aria-hidden="true" />
-            <AppIcon name="icon-61f3f67764" v-else aria-hidden="true" />
-          </button>
-          <textarea ref="inputEl" class="chat-input" rows="1" auto-height placeholder="写下你的想法，按 Enter 发送…" v-model="inputMessage"
-            aria-label="输入消息" :disabled="isLoadingHistory" @input="resizeInput"
-            @keydown.enter.exact="onEnter"></textarea>
-          <button class="chat-send" type="button" aria-label="发送消息"
-            :disabled="isSending || isLoadingHistory || !inputMessage.trim()" @click="onSend">
-            <AppIcon name="icon-364c71e8eb" />
-          </button>
-        </div>
-
-      </div>
     </template>
 
     <div v-else class="chat-welcome">
-      <h1 class="welcome-title">把题目照片传上来</h1>
+      <h1 class="welcome-title">拍下题目，或者直接问我</h1>
+      <p class="welcome-subtitle">可以拍照上传题目，也可以只输入文字。</p>
 
       <div class="mode-picker">
         <span class="mode-picker-label">教学方式</span>
@@ -821,28 +826,6 @@ function onEnter(event) {
         <p class="mode-hint">{{ activeMode.hint }}</p>
       </div>
 
-      <label class="upload-card" :class="{ busy: isSending }" @click="pickImage">
-        <!-- #ifdef H5 -->
-        <input type="file" accept="image/*" :disabled="isSending" @change="onFileSelect">
-        <!-- #endif -->
-        <span class="upload-icon" aria-hidden="true">
-          <AppIcon name="icon-69a16c0fe3" />
-        </span>
-        <span class="upload-copy">
-          <span class="upload-card-title">选择题目照片</span>
-        </span>
-        <span class="upload-cta" aria-hidden="true">选择图片</span>
-      </label>
-
-      <p v-if="isSending" class="upload-status">
-        <span class="spinner" aria-hidden="true"></span>
-        正在上传，请稍等…
-      </p>
-
-      <div v-if="uploadError" class="welcome-error">
-        <ErrorNotice title="没能开始对话" :message="uploadError" @dismiss="uploadError = ''" />
-      </div>
-
       <div class="welcome-guide">
         <ol class="guide-list">
           <li v-for="(step, index) in guideSteps" :key="step" class="guide-item">
@@ -850,6 +833,70 @@ function onEnter(event) {
             <span class="guide-copy">{{ step }}</span>
           </li>
         </ol>
+      </div>
+    </div>
+
+    <div class="chat-composer">
+      <div v-if="chat.currentConversationId !== null && showNextStepHint && !hasUserText && !isSending && !isLoadingHistory && !historyError"
+        class="next-step-hint">
+        <AppIcon name="icon-8c67fdb2b7" aria-hidden="true" />
+        <span><strong>轮到你了</strong>：在下方写下你的想法，按 Enter 发送。</span>
+        <button class="next-step-close" type="button" aria-label="关闭提示" @click="showNextStepHint = false">
+          <AppIcon name="icon-7954ed40e8" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div v-if="sendError" class="composer-error">
+        <ErrorNotice title="消息没发出去" :message="sendError" @dismiss="sendError = ''" />
+      </div>
+
+      <div v-if="uploadError" class="composer-error">
+        <ErrorNotice title="图片上传失败" :message="uploadError" @dismiss="uploadError = ''" />
+      </div>
+
+      <p v-if="isUploading" class="upload-status">
+        <span class="spinner" aria-hidden="true"></span>
+        正在上传图片，请稍等…
+      </p>
+
+      <div v-if="attachedImage" class="attachment-preview">
+        <img :src="attachedImage.url" alt="已选择的题目图片" class="attachment-image" />
+        <button class="attachment-remove" type="button" aria-label="移除图片" :disabled="isSending"
+          @click="attachedImage = null">
+          <AppIcon name="icon-9efaf664f7" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div class="chat-footer">
+        <button
+          v-if="supportsAudio"
+          class="auto-read-toggle"
+          :class="{ active: autoRead }"
+          type="button"
+          :aria-pressed="autoRead"
+          :aria-label="autoRead ? '关闭自动朗读' : '开启自动朗读'"
+          :title="autoRead ? '自动朗读已开启' : '自动朗读已关闭'"
+          @click="toggleAutoRead"
+        >
+          <AppIcon name="icon-5fcc97feba" v-if="autoRead" aria-hidden="true" />
+          <AppIcon name="icon-61f3f67764" v-else aria-hidden="true" />
+        </button>
+        <label class="attach-btn" :class="{ busy: isSending || isUploading }" title="上传或拍摄图片"
+          aria-label="上传或拍摄图片"
+          @click="pickImage">
+          <!-- #ifdef H5 -->
+          <input type="file" accept="image/*" :disabled="isSending || isUploading || isLoadingHistory"
+            @change="onFileSelect">
+          <!-- #endif -->
+          <AppIcon name="icon-69a16c0fe3" aria-hidden="true" />
+        </label>
+        <textarea ref="inputEl" class="chat-input" rows="1" auto-height :placeholder="inputPlaceholder"
+          v-model="inputMessage" aria-label="输入消息" :disabled="isLoadingHistory" @input="resizeInput"
+          @keydown.enter.exact="onEnter"></textarea>
+        <button class="chat-send" type="button" aria-label="发送消息"
+          :disabled="!canSend" @click="onSend">
+          <AppIcon name="icon-364c71e8eb" />
+        </button>
       </div>
     </div>
   </div>

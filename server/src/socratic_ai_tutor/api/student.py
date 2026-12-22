@@ -20,7 +20,11 @@ async def create_student(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user)
 ):
-    return await StudentRepository.create_student(db, user, req.grade, req.region, req.name)
+    student_id = await StudentRepository.create_student(db, user, req.grade, req.region, req.name)
+    # 请求结束后 get_db 会关闭 session，不显式提交会导致新建的学生被回滚，
+    # 前端随后刷新学生列表时仍为空，于是反复弹出登记弹窗。
+    await db.commit()
+    return student_id
 
 
 @router.get('/')
