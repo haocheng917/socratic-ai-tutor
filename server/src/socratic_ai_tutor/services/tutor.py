@@ -345,7 +345,7 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         return "Success"
 
     async def add_mistake(mistake: str, point_id: int | None = None):
-        return (await MistakeRepository.create_mistake(db, student.id, mistake, point_id)).id
+        return (await MistakeRepository.create_mistake(db, student.id, mistake, conversation.messages[-1].id, point_id)).id
 
     conversation.messages.append(
         Message(

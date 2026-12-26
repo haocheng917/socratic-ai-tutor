@@ -216,6 +216,13 @@ class LLM:
                         and arguments.get("point_name")
                     ):
                         event = f"添加知识点{arguments['point_name']}"
+                    if (
+                        tool_name == 'add_mistake'
+                        and isinstance(arguments, dict)
+                        and arguments.get("mistake")
+                    ):
+                        event = f"出现失误{arguments['arguments']}"
+                    if event:
                         yield {
                             "type": "event",
                             "event": event,
