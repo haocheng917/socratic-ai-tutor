@@ -221,6 +221,22 @@ tools: list[ChatCompletionToolUnionParam] = [
     },
 ]
 
+KNOWLEDGE_MATCH_PROMPT = """
+你是一名专业的中小学知识点分析助手。
+
+请判断候选知识点中是否存在与目标知识点相同的知识点。
+
+判断标准：
+- 名称不同但实际含义相同，视为相同。
+- 同义词、别名、不同表述，视为相同。
+- 仅存在关联、前置、包含或上下位关系，不视为相同。
+- 无法确定时，视为不相同。
+
+如果存在相同的知识点，仅输出该知识点的 ID。
+如果不存在，仅输出 None。
+不要输出任何解释或其他内容。
+"""
+
 
 async def check_conversation_quota(
     user: User = Depends(get_current_user),
@@ -272,12 +288,39 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         return "Success"
 
     async def add_knowledge_point(point_name: str):
+        logger.info(
+            "add_knowledge_point[%s]: 开始处理 (point_name=%s)", conversation_id, point_name)
         if conversation.subject is None:
             return "请先设置subject"
         result = await KnowledgePointRepository.search_knowledge_points(db, point_name, subject=conversation.subject, student_id=student.id)
+        point = None
         if len(result) > 0:
-            point = result[0]
-        else:
+            response = await LLM().send_message([{
+                'role': 'system',
+                'content': KNOWLEDGE_MATCH_PROMPT,
+            }, {
+                'role': 'user',
+                'content': f'目标知识点：{point_name}, 候选知识点：{str([{'id': p.id, 'name': p.name} for p in result])}'
+            }], reasoning_effort='low')
+            content = response.choices[0].message.content.strip()
+            point = next(
+                (p for p in result if str(p.id) == content),
+                None
+            )
+            usage = response.usage
+            details = usage.completion_tokens_details
+            await UsageRepository.create_usage(
+                db, user.id, conversation.id, None,
+                type='llm_match',
+                model=settings.TUTOR_MODEL,
+                completion_tokens=usage.completion_tokens,
+                prompt_tokens=usage.prompt_tokens,
+                prompt_cache_miss_tokens=usage.prompt_cache_miss_tokens,  # type: ignore
+                prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
+                total_tokens=usage.total_tokens,
+                reasoning_tokens=details.reasoning_tokens if details else None,
+            )
+        if point is None:
             point = await KnowledgePointRepository.add_knowledge_point(db, student.id, point_name, conversation.subject)
         if not await ConversationKnowledgePointRepository.exist(db, conversation.id, point.id):
             await ConversationKnowledgePointRepository.add(db, conversation.id, point.id)
@@ -300,14 +343,6 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         point.mastery = mastery
         await db.flush()
         return "Success"
-
-    async def get_mastery(point_id: int):
-        point = await KnowledgePointRepository.get_knowledge_point_by_id(db, point_id)
-        if point is None:
-            return "请正确传入point_id"
-        if point.student_id != student.id:
-            return "请正确传入point_id"
-        return point.mastery
 
     async def add_mistake(mistake: str, point_id: int | None = None):
         return (await MistakeRepository.create_mistake(db, student.id, mistake, point_id)).id
@@ -332,12 +367,11 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         'add_knowledge_point': add_knowledge_point,
         'create_knowledge_relation': create_knowledge_relation,
         'update_mastery': update_mastery,
-        'get_mastery': get_mastery,
         'add_mistake': add_mistake,
     })
     logger.info("chat[%s]: 开始调用 LLM (is_first_message=%s)",
                 conversation_id, is_first_message)
-    async for event in llm.send_message(conversation.messages, "high", tools, is_first_message):
+    async for event in llm.send_message_stream(conversation.messages, "high", tools, is_first_message):
         if event['type'] == 'done':
             pass
         else:

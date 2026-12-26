@@ -45,14 +45,12 @@ class KnowledgePointRepository:
         stmt = (
             select(KnowledgePoint, score.label("score"))
             .where(
-                # 之前是 0.2，像“正弦定理”和“余弦定理”这种不同概念相似度也有
-                # 0.5 左右，会被错误合并成同一个知识点；提到 0.8 只复用近似重复的名称
-                score >= 0.8,
+                score >= 0.4,
                 KnowledgePoint.subject == subject,
                 KnowledgePoint.student_id == student_id
             )
             .order_by(score.desc())
-            .limit(5)
+            .limit(20)
         )
 
         result = (await db.execute(stmt)).all()

@@ -38,7 +38,7 @@ class UsageRepository:
             total_tokens=total_tokens,
             characters=characters,
             cost=calculate_llm_cost(model, prompt_cache_hit_tokens or 0, prompt_cache_miss_tokens or 0,
-                                    completion_tokens or 0) if type == 'llm' else calculate_tts_cost(model, characters or 0)
+                                    completion_tokens or 0) if type in ('llm', 'llm_match') else calculate_tts_cost(model, characters or 0)
         )
         db.add(usage)
         await db.flush()

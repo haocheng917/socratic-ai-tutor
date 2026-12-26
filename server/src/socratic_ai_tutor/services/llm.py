@@ -41,6 +41,23 @@ class LLM:
         self,
         messages,
         reasoning_effort: ReasoningEffort,
+    ):
+        response = await client.chat.completions.create(
+            model=settings.TUTOR_MODEL,
+            messages=messages,
+            stream=False,
+            reasoning_effort=reasoning_effort,
+            extra_body={
+                "thinking": {"type": "enabled"},
+            },
+        )
+
+        return response
+
+    async def send_message_stream(
+        self,
+        messages,
+        reasoning_effort: ReasoningEffort,
         tools: list[ChatCompletionToolUnionParam],
         title: bool
     ) -> AsyncGenerator[dict, None]:

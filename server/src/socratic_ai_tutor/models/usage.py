@@ -27,7 +27,7 @@ class Usage(Base):
         nullable=True
     )
 
-    type: Mapped[str] = mapped_column(String)
+    type: Mapped[str | None] = mapped_column(String, nullable=True)
     model: Mapped[str] = mapped_column(String)
 
     prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)

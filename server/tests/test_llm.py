@@ -17,7 +17,7 @@ messages = [
 
 
 async def test():
-    async for c in llm.send_message(
+    async for c in llm.send_message_stream(
         messages=messages,
         reasoning_effort='low',
         tools=[
