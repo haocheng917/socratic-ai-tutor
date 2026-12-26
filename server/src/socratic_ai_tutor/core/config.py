@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     APP_ENV: str = "development"
+    LOG_LEVEL: str = "INFO"
 
     # OSS
     OSS_REGION: str
@@ -15,6 +16,8 @@ class Settings(BaseSettings):
     TUTOR_BASE_URL: str
     TUTOR_MODEL: str
     MAX_TOOL_ROUNDS: int = 50
+    # 流式响应两次 chunk 之间的最长等待（秒），超时会抛错而不是一直挂着
+    LLM_TIMEOUT: float = 180.0
 
     # TTS
     TTS_API_KEY: str

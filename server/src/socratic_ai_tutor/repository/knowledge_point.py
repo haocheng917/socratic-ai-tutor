@@ -45,7 +45,9 @@ class KnowledgePointRepository:
         stmt = (
             select(KnowledgePoint, score.label("score"))
             .where(
-                score >= 0.2,
+                # 之前是 0.2，像“正弦定理”和“余弦定理”这种不同概念相似度也有
+                # 0.5 左右，会被错误合并成同一个知识点；提到 0.8 只复用近似重复的名称
+                score >= 0.8,
                 KnowledgePoint.subject == subject,
                 KnowledgePoint.student_id == student_id
             )

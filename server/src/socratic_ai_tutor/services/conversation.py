@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from socratic_ai_tutor.models import User
+from socratic_ai_tutor.repository.conversation_knowledge_point_repository import ConversationKnowledgePointRepository
+from socratic_ai_tutor.repository.student import StudentRepository
 from socratic_ai_tutor.repository.tutor import TutorRepository
 from socratic_ai_tutor.utils.message import resolve_messages_urls
 
@@ -17,7 +19,7 @@ async def get_history(conversation_id: int, user: User, db: AsyncSession):
 
     filtered = []
     for message in conversation.messages:
-        if message.role not in ("user", "assistant"):
+        if message.role not in ("user", "assistant", "tool"):
             continue
 
         if (
@@ -28,16 +30,19 @@ async def get_history(conversation_id: int, user: User, db: AsyncSession):
 
         filtered.append(message)
 
-    messages = resolve_messages_urls(filtered)
-
-    for item in messages:
-        item.pop("tool_calls", None)
-        item.pop("tool_call_id", None)
-        item.pop("reasoning_content", None)
+    messages = resolve_messages_urls(filtered, False)
 
     return messages
-async def get_conversations(user: User, db: AsyncSession):
-    conversations = await TutorRepository.get_conversations_by_user(db, user.id)
+
+
+async def get_conversations(student_id: int, user_id: int, db: AsyncSession, knowledge_point_id: int):
+    student = await StudentRepository.get_student(db, student_id, user_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail='未找到该学生')
+    if knowledge_point_id:
+        conversations = await ConversationKnowledgePointRepository.get_conversations(db, student.id, knowledge_point_id)
+    else:
+        conversations = await TutorRepository.get_conversations_by_student(db, student.id)
     return [
         {'id': conversation.id, 'title': conversation.title}
         for conversation in conversations

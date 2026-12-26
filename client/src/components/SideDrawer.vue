@@ -16,7 +16,7 @@ const props = defineProps({
   // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
   needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
 const chat = useChatStore()
 const student = useStudentStore()
 
@@ -139,12 +139,25 @@ function selectConversation(id, conversationTitle) {
 
 const isLoading = ref(true)
 const loadError = ref('')
+// 切换学生时旧请求可能晚返回，用序号丢弃过期结果
+let conversationSeq = 0
 
 async function loadConversations() {
+  const studentId = student.currentStudentId
+  const seq = ++conversationSeq
+
+  if (studentId === null || studentId === undefined) {
+    conversations.value = []
+    loadError.value = ''
+    isLoading.value = false
+    return
+  }
+
   isLoading.value = true
   loadError.value = ''
   try {
-    const res = await fetchApi(`${baseUrl}/conversations/`, {
+    const params = new URLSearchParams({ student_id: String(studentId) })
+    const res = await fetchApi(`${baseUrl}/conversations/?${params.toString()}`, {
       method: 'get',
       headers: {
         'Content-Type': 'application/json',
@@ -155,12 +168,14 @@ async function loadConversations() {
       throw new Error(await readError(res, '加载对话列表失败'))
     }
     const data = await res.json()
+    if (seq !== conversationSeq) return
     conversations.value = Array.isArray(data?.conversations) ? data.conversations : []
   } catch (err) {
+    if (seq !== conversationSeq) return
     console.error(err)
     loadError.value = toErrorMessage(err, '加载对话列表失败')
   } finally {
-    isLoading.value = false
+    if (seq === conversationSeq) isLoading.value = false
   }
 }
 
@@ -176,6 +191,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onDocumentKeydown)
   clearTimeout(toastTimer)
 })
+
+// 切换学生后，历史对话需要重新按新学生加载
+watch(
+  () => student.currentStudentId,
+  () => loadConversations(),
+)
 
 // 在登录后的「设置密码」弹窗里保存成功后，同步刷新 has_password
 watch(
@@ -395,14 +416,27 @@ function onDocumentKeydown(event) {
         <span>升级会员</span>
       </button>
 
-      <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-          stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.4 1 1.1 1 1.9V17h5.2v-1.3c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z" />
-          <path d="M9.5 20.5h5" />
-        </svg>
-        <span>知识薄弱点</span>
-      </button>
+      <div class="drawer-feature-nav">
+        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGraph')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6" cy="6" r="2.5" />
+            <circle cx="18" cy="7" r="2.5" />
+            <circle cx="12" cy="18" r="2.5" />
+            <path d="m8.4 6.5 7.1.4M7.4 8.1l3.3 7.8M16.7 9.1l-3.3 6.7" />
+          </svg>
+          <span>知识图谱</span>
+        </button>
+
+        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.4 1 1.1 1 1.9V17h5.2v-1.3c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z" />
+            <path d="M9.5 20.5h5" />
+          </svg>
+          <span>知识薄弱点</span>
+        </button>
+      </div>
 
       <div class="drawer-section-head">
         <span>历史对话</span>

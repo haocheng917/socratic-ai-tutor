@@ -11,6 +11,7 @@ from socratic_ai_tutor.services import conversation
 
 router = APIRouter(prefix="/conversations", tags=["Conversations"])
 
+
 @router.get("/{conversation_id}")
 async def get_history(
     conversation_id: int,
@@ -24,7 +25,9 @@ async def get_history(
 
 @router.get('/')
 async def get_conversations(
+    student_id: int,
+    knowledge_point: int | None = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return {'conversations': await conversation.get_conversations(user, db)}
+    return {'conversations': await conversation.get_conversations(student_id, user.id, db, knowledge_point)}

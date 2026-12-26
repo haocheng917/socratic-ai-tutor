@@ -80,6 +80,7 @@ function createResponseLike(statusCode, header, text) {
 //   data: {"type":"title","title":"..."}
 //   data: {"type":"audio_start","format":"pcm","sample_rate":24000}
 //   data: {"type":"audio","audio":"<base64>"}
+//   data: {"type":"event","event":"添加知识点..."}
 //   data: [DONE]
 export async function streamChat({
   baseUrl,
@@ -87,10 +88,12 @@ export async function streamChat({
   conversationId,
   studentId,
   content,
+  enableTts,
   onContent,
   onTitle,
   onAudioStart,
   onAudio,
+  onEvent,
   signal,
 }) {
   return new Promise((resolve, reject) => {
@@ -148,6 +151,8 @@ export async function streamChat({
           })
         } else if (event.type === 'audio' && typeof event.audio === 'string') {
           onAudio?.(event.audio)
+        } else if (event.type === 'event' && typeof event.event === 'string') {
+          onEvent?.(event.event)
         } else if (event.type === 'error') {
           throw new Error(event.message || '服务端处理失败')
         }
@@ -214,7 +219,12 @@ export async function streamChat({
         'Accept': 'text/event-stream',
         'Authorization': `Bearer ${token}`,
       },
-      data: JSON.stringify({ conversation_id: conversationId, student_id: studentId, content }),
+      data: JSON.stringify({
+        conversation_id: conversationId,
+        student_id: studentId,
+        content,
+        enable_tts: Boolean(enableTts),
+      }),
       enableChunked: true,
       responseType: 'text',
       timeout: 300000,

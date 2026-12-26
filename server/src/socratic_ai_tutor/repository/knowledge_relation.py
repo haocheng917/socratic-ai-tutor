@@ -43,8 +43,8 @@ class KnowledgeRelationRepository:
         result = await db.scalars(
             select(KnowledgeRelation)
             .where(
-                KnowledgeRelation.source_id.in_(point_ids),
-                KnowledgeRelation.target_id.in_(point_ids),
+                KnowledgeRelation.point_a_id.in_(point_ids),
+                KnowledgeRelation.point_b_id.in_(point_ids),
             )
         )
         return result.all()

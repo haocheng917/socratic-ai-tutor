@@ -13,6 +13,7 @@ class TunnelUnavailableError extends Error {}
 //   data: {"type":"title","title":"..."}
 //   data: {"type":"audio_start","format":"pcm","sample_rate":24000}
 //   data: {"type":"audio","audio":"<base64>"}
+//   data: {"type":"event","event":"添加知识点..."}
 //   data: [DONE]
 export async function streamChat({
   baseUrl,
@@ -20,10 +21,12 @@ export async function streamChat({
   conversationId,
   studentId,
   content,
+  enableTts,
   onContent,
   onTitle,
   onAudioStart,
   onAudio,
+  onEvent,
   signal,
 }) {
   let receivedDone = false
@@ -36,7 +39,12 @@ export async function streamChat({
       'Accept': 'text/event-stream',
       'Authorization': `Bearer ${token}`,
     },
-    body: JSON.stringify({ conversation_id: conversationId, student_id: studentId, content }),
+    body: JSON.stringify({
+      conversation_id: conversationId,
+      student_id: studentId,
+      content,
+      enable_tts: Boolean(enableTts),
+    }),
     signal,
     // 这个库默认在页面隐藏时断开、切回来再重连；聊天请求不能这样
     openWhenHidden: true,
@@ -98,6 +106,8 @@ export async function streamChat({
         })
       } else if (event.type === 'audio' && typeof event.audio === 'string') {
         onAudio?.(event.audio)
+      } else if (event.type === 'event' && typeof event.event === 'string') {
+        onEvent?.(event.event)
       } else if (event.type === 'error') {
         // 后端以后如果用事件传业务错误，这里能接住
         throw new Error(event.message || '服务端处理失败')

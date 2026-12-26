@@ -42,16 +42,20 @@ async def chat(req: ChatRequest, db: AsyncSession = Depends(get_db),
     elif conversation.context_tokens >= get_conversation_token_limit(user):
         raise HTTPException(status_code=429, detail="对话长度超过限制，升级会员以获得更大限制")
 
+    conversation_id = conversation.id
+    logger.info("chat 请求进入: conversation_id=%s user_id=%s", conversation_id, user.id)
+
     async def event_generator():
+        logger.info("chat[%s]: SSE 流开始", conversation_id)
         try:
             async for event in tutor.chat(
-                conversation, user, student, req.content, db
+                conversation, user, student, req.content, db, enable_tts=req.enable_tts
             ):
                 data = json.dumps(event, ensure_ascii=False)
                 yield f"data: {data}\n\n"
         except Exception:
-            logger.exception("对话流处理失败，conversation_id=%s", conversation.id)
             await db.rollback()
+            logger.exception("对话流处理失败，conversation_id=%s", conversation_id)
             data = json.dumps(
                 {"type": "error", "message": "服务暂时不可用，请稍后重试"},
                 ensure_ascii=False,
@@ -59,6 +63,7 @@ async def chat(req: ChatRequest, db: AsyncSession = Depends(get_db),
             yield f"data: {data}\n\n"
             return
 
+        logger.info("chat[%s]: SSE 流正常结束，发送 [DONE]", conversation_id)
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(

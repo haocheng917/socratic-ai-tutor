@@ -55,7 +55,8 @@ const inputMessage = ref('')
 const attachedImage = ref(null)
 const inputEl = ref(null)
 const playingAudioUrl = ref('')
-const autoRead = ref(getStorage('autoRead', '1') !== '0')
+// 默认关闭 TTS，只有用户显式开启过自动朗读才会请求音频
+const autoRead = ref(getStorage('autoRead', '0') === '1')
 const isApp = PLATFORM === 'app' || PLATFORM === 'app-plus'
 const supportsAudio = isH5 || PLATFORM === 'mp-weixin' || isApp
 const audioPlayer = isH5 ? new TtsAudioPlayer() : new NativeTtsAudioPlayer()
@@ -79,6 +80,7 @@ const tutorModes = [
   { value: 'learning', label: '学习知识点', hint: '系统讲解一个知识点的定义、原理和用法。' },
   { value: 'training', label: '专项训练', hint: '围绕知识点出题，你作答后我再讲解和继续出题。' },
   { value: 'correction', label: '题目批改', hint: '上传作业或解题过程，我帮你找出错误并讲解。' },
+  { value: 'custom', label: '自由教学', hint: '由你来定：写下希望的教学节奏、讲解深度和回答风格。' },
 ]
 const tutorMode = ref('socratic')
 const activeMode = computed(
@@ -90,6 +92,7 @@ const GUIDE_STEPS = {
   learning: ['拍照或上传知识点（也可以直接打字）', '我系统讲解知识点', '你随时追问细节'],
   training: ['拍照或上传题目（也可以直接打字）', '我出题让你练习', '你作答后我继续出题'],
   correction: ['拍照或上传作业（也可以直接打字）', '我批改并指出问题', '你订正后我再检查'],
+  custom: ['写下你希望我怎样教你', '我按你的要求讲解', '随时补充或调整要求'],
 }
 const guideSteps = computed(() => GUIDE_STEPS[tutorMode.value] || GUIDE_STEPS.socratic)
 
@@ -255,6 +258,23 @@ onBeforeUnmount(() => {
 let skipNextLoad = false
 let historyRequest = 0
 
+// 历史里的 tool 消息只有 event 需要展示，其余工具调用细节不进入界面
+function toDisplayMessages(messages) {
+  const result = []
+  for (const message of messages) {
+    if (message.role === 'user' || message.role === 'assistant') {
+      result.push(message)
+    } else if (
+      message.role === 'tool'
+      && typeof message.event === 'string'
+      && message.event
+    ) {
+      result.push({ role: 'event', content: message.event })
+    }
+  }
+  return result
+}
+
 async function loadMessage() {
   const conversationId = chat.currentConversationId
   if (!conversationId) {
@@ -284,10 +304,8 @@ async function loadMessage() {
       throw new Error('加载对话失败：服务端返回格式不正确')
     }
 
-    // 历史中包含 system 提示词，界面只展示用户和助手的消息
-    chat.messages = data.messages.filter(
-      (message) => message.role === 'user' || message.role === 'assistant',
-    )
+    // 历史中包含 system 提示词和工具调用，界面只展示对话消息和事件提示
+    chat.messages = toDisplayMessages(data.messages)
     scrollToBottom()
   } catch (error) {
     if (requestId !== historyRequest) return
@@ -381,12 +399,28 @@ function updateConversationTitle(conversationId, nextTitle) {
     if (target) {
       target.title = nextTitle
     } else {
-      appConversations.value.push({ id: conversationId, title: nextTitle })
+      appConversations.value.unshift({ id: conversationId, title: nextTitle })
     }
   }
 
   if (chat.currentConversationId === conversationId) {
     chat.title = nextTitle
+  }
+}
+
+// 对话列表按最近使用时间倒序排列，与后端 order_by(updated_at.desc()) 保持一致。
+// 本地新建或继续某个对话时，把它移到最前面，不能追加到末尾。
+function promoteConversation(conversationId) {
+  if (!Array.isArray(appConversations.value)) return
+
+  const index = appConversations.value.findIndex((item) => item.id === conversationId)
+  if (index === -1) {
+    appConversations.value.unshift({ id: conversationId, title: null })
+    return
+  }
+  if (index > 0) {
+    const [item] = appConversations.value.splice(index, 1)
+    appConversations.value.unshift(item)
   }
 }
 
@@ -406,20 +440,26 @@ async function requestChat(conversationId, content) {
   let assistantMessage = null
   let textCommitted = false
 
+  // 把已收到的文字先落成正式消息，但不结束本轮回复。
+  // 事件到达前调用它，保证“文字 -> 事件 -> 后续文字”的显示顺序正确
+  function flushStreamText() {
+    if (!streamText.value || chat.currentConversationId !== conversationId) return
+    assistantMessage = {
+      role: 'assistant',
+      content: streamText.value,
+      audioUrl: '',
+    }
+    chat.messages.push(assistantMessage)
+    streamText.value = ''
+  }
+
   // 文字流结束时立刻把回复落成正式消息并解锁输入框，
   // 音频继续在后台接收，收完再挂到这条消息上
   function commitText() {
     if (textCommitted) return
     textCommitted = true
 
-    if (streamText.value && chat.currentConversationId === conversationId) {
-      assistantMessage = {
-        role: 'assistant',
-        content: streamText.value,
-        audioUrl: '',
-      }
-      chat.messages.push(assistantMessage)
-    }
+    flushStreamText()
 
     // 只有当它仍是最新一条文字流时，才清理共享的流式展示状态
     if (activeTextRequestId === requestId) {
@@ -440,11 +480,17 @@ async function requestChat(conversationId, content) {
       conversationId,
       studentId,
       content,
+      enableTts: autoRead.value,
       onContent(chunk) {
         streamText.value += chunk
       },
       onTitle(nextTitle) {
         updateConversationTitle(conversationId, nextTitle)
+      },
+      onEvent(eventText) {
+        if (chat.currentConversationId !== conversationId) return
+        flushStreamText()
+        chat.messages.push({ role: 'event', content: eventText })
       },
       onAudioStart(meta) {
         if (meta.format) audioMeta.format = meta.format
@@ -628,7 +674,10 @@ async function startConversation() {
       'Authorization': `Bearer ${props.token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ tutor_mode: tutorMode.value, student_id: student.currentStudentId }),
+    body: JSON.stringify({
+      tutor_mode: tutorMode.value,
+      student_id: student.currentStudentId,
+    }),
   })
 
   if (!res.ok) {
@@ -694,10 +743,9 @@ async function onSend() {
       skipNextLoad = true
       historyError.value = ''
       chat.currentConversationId = conversationId
-      if (appConversations.value) {
-        appConversations.value.push({ id: conversationId, title: null })
-      }
     }
+
+    promoteConversation(conversationId)
 
     // 本地展示用可访问的图片 url，发给后端时用图片 key
     chat.messages.push({
@@ -758,36 +806,41 @@ function onEnter(event) {
           <ErrorNotice title="没能加载这段对话" :message="historyError" :dismissible="false" />
           <button class="retry-btn history-retry" type="button" @click="loadMessage">再试一次</button>
         </div>
-        <div v-for="(msg, index) in chat.messages" :key="index"
-          :class="msg.role === 'user' ? 'message right' : 'message left'">
-          <div class="avatar" aria-hidden="true">
-            {{ msg.role === 'user' ? '我' : '问' }}
-          </div>
-          <div class="bubble"
-            :class="{ 'has-image': Array.isArray(msg.content), 'media-only': isMediaOnly(msg.content) }">
-            <div v-if="typeof msg.content === 'string'" class="markdown-body" v-html="renderMarkdown(msg.content)">
+        <template v-for="(msg, index) in chat.messages" :key="index">
+          <view v-if="msg.role === 'event'" class="event-notice" role="status">
+            <span class="event-dot" aria-hidden="true"></span>
+            <span>{{ msg.content }}</span>
+          </view>
+          <div v-else :class="msg.role === 'user' ? 'message right' : 'message left'">
+            <div class="avatar" aria-hidden="true">
+              {{ msg.role === 'user' ? '我' : '问' }}
             </div>
-            <template v-else-if="Array.isArray(msg.content)">
-              <template v-for="(item, itemIndex) in msg.content" :key="itemIndex">
-                <img v-if="item.type === 'image_url'" :src="item.image_url.url" alt="上传的题目图片" class="image" />
-                <div v-else-if="item.type === 'text'" class="markdown-body"
-                  v-html="renderMarkdown(item.text || '')"></div>
+            <div class="bubble"
+              :class="{ 'has-image': Array.isArray(msg.content), 'media-only': isMediaOnly(msg.content) }">
+              <div v-if="typeof msg.content === 'string'" class="markdown-body" v-html="renderMarkdown(msg.content)">
+              </div>
+              <template v-else-if="Array.isArray(msg.content)">
+                <template v-for="(item, itemIndex) in msg.content" :key="itemIndex">
+                  <img v-if="item.type === 'image_url'" :src="item.image_url.url" alt="上传的题目图片" class="image" />
+                  <div v-else-if="item.type === 'text'" class="markdown-body"
+                    v-html="renderMarkdown(item.text || '')"></div>
+                </template>
               </template>
-            </template>
-            <button
-              v-if="msg.audioUrl && supportsAudio"
-              class="audio-toggle"
-              :class="{ playing: playingAudioUrl === msg.audioUrl }"
-              type="button"
-              :aria-label="playingAudioUrl === msg.audioUrl ? '暂停朗读' : '朗读这条回复'"
-              @click="toggleAudio(msg)"
-            >
-              <AppIcon name="icon-0262fe5579" v-if="playingAudioUrl === msg.audioUrl" aria-hidden="true" />
-              <AppIcon name="icon-c009ae9cdd" v-else aria-hidden="true" />
-              <span>{{ playingAudioUrl === msg.audioUrl ? '暂停' : '朗读' }}</span>
-            </button>
+              <button
+                v-if="msg.audioUrl && supportsAudio"
+                class="audio-toggle"
+                :class="{ playing: playingAudioUrl === msg.audioUrl }"
+                type="button"
+                :aria-label="playingAudioUrl === msg.audioUrl ? '暂停朗读' : '朗读这条回复'"
+                @click="toggleAudio(msg)"
+              >
+                <AppIcon name="icon-0262fe5579" v-if="playingAudioUrl === msg.audioUrl" aria-hidden="true" />
+                <AppIcon name="icon-c009ae9cdd" v-else aria-hidden="true" />
+                <span>{{ playingAudioUrl === msg.audioUrl ? '暂停' : '朗读' }}</span>
+              </button>
+            </div>
           </div>
-        </div>
+        </template>
 
         <!-- 流式回复：边接收边渲染 -->
         <div v-if="streamingText" class="message left">

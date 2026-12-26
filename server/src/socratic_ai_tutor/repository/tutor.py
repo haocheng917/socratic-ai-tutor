@@ -7,8 +7,9 @@ from socratic_ai_tutor.models import Message, TutorConversation, TutorMode
 
 class TutorRepository:
     @staticmethod
-    async def create_conversation(db: AsyncSession, user_id: int, tutor_mode: TutorMode):
+    async def create_conversation(db: AsyncSession, user_id: int, student_id: int, tutor_mode: TutorMode):
         tutor_conversation = TutorConversation(
+            student_id=student_id,
             user_id=user_id,
             tutor_mode=tutor_mode,
             messages=[]
@@ -32,10 +33,10 @@ class TutorRepository:
         )).all()
 
     @staticmethod
-    async def get_conversations_by_user(db: AsyncSession, user_id: int):
+    async def get_conversations_by_student(db: AsyncSession, student_id: int):
         return (await db.scalars(
             select(TutorConversation)
-            .where(TutorConversation.user_id == user_id)
+            .where(TutorConversation.student_id == student_id)
             .order_by(TutorConversation.updated_at.desc())
         )).all()
 

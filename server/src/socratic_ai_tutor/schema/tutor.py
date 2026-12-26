@@ -13,3 +13,5 @@ class ChatRequest(BaseModel):
     conversation_id: int
     content: str | list[ChatCompletionContentPartParam]
     student_id: int
+    # 默认不生成 TTS，前端需要朗读时显式传 true
+    enable_tts: bool = False

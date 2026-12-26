@@ -18,7 +18,7 @@ const props = defineProps({
   // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
   needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
 const chat = useChatStore()
 const student = useStudentStore()
 
@@ -141,12 +141,24 @@ function selectConversation(id, conversationTitle) {
 
 const isLoading = ref(true)
 const loadError = ref('')
+// 切换学生时旧请求可能晚返回，用序号丢弃过期结果
+let conversationSeq = 0
 
 async function loadConversations() {
+  const studentId = student.currentStudentId
+  const seq = ++conversationSeq
+
+  if (studentId === null || studentId === undefined) {
+    conversations.value = []
+    loadError.value = ''
+    isLoading.value = false
+    return
+  }
+
   isLoading.value = true
   loadError.value = ''
   try {
-    const res = await fetchApi(`${baseUrl}/conversations/`, {
+    const res = await fetchApi(`${baseUrl}/conversations/?student_id=${encodeURIComponent(String(studentId))}`, {
       method: 'get',
       headers: {
         'Content-Type': 'application/json',
@@ -157,12 +169,14 @@ async function loadConversations() {
       throw new Error(await readError(res, '加载对话列表失败'))
     }
     const data = await res.json()
+    if (seq !== conversationSeq) return
     conversations.value = Array.isArray(data?.conversations) ? data.conversations : []
   } catch (err) {
+    if (seq !== conversationSeq) return
     console.error(err)
     loadError.value = toErrorMessage(err, '加载对话列表失败')
   } finally {
-    isLoading.value = false
+    if (seq === conversationSeq) isLoading.value = false
   }
 }
 
@@ -182,6 +196,12 @@ onBeforeUnmount(() => {
   }
   clearTimeout(toastTimer)
 })
+
+// 切换学生后，历史对话需要重新按新学生加载
+watch(
+  () => student.currentStudentId,
+  () => loadConversations(),
+)
 
 // 在登录后的「设置密码」弹窗里保存成功后，同步刷新 has_password
 watch(
@@ -366,10 +386,17 @@ function onDocumentKeydown(event) {
         <span>升级会员</span>
       </button>
 
-      <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
-        <AppIcon name="icon-adeae9ba98" aria-hidden="true" />
-        <span>知识薄弱点</span>
-      </button>
+      <div class="drawer-feature-nav">
+        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGraph')">
+          <AppIcon name="icon-graph-network" aria-hidden="true" />
+          <span>知识图谱</span>
+        </button>
+
+        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
+          <AppIcon name="icon-adeae9ba98" aria-hidden="true" />
+          <span>知识薄弱点</span>
+        </button>
+      </div>
 
       <div class="drawer-section-head">
         <span>历史对话</span>

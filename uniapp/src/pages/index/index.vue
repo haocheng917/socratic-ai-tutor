@@ -12,6 +12,7 @@ import { useStudentStore } from '../../stores/student'
 import { onUnauthorized } from '../../utils/http'
 import MembershipPage from '../../components/MembershipPage.vue'
 import KnowledgeGapsPage from '../../components/KnowledgeGapsPage.vue'
+import KnowledgeGraphPage from '../../components/KnowledgeGraphPage.vue'
 import { getWindowWidth } from '../../utils/platform'
 
 const chat = useChatStore()
@@ -22,6 +23,8 @@ const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
 const showKnowledgeGaps = ref(false)
+// 知识图谱是登录后的首页
+const showKnowledgeGraph = ref(true)
 const showStudentManager = ref(false)
 // 登录接口返回 need_password_setup 时弹出的设置密码提示
 const showPasswordSetup = ref(false)
@@ -29,6 +32,7 @@ const showPasswordSetup = ref(false)
 function resetSession() {
   showMembership.value = false
   showKnowledgeGaps.value = false
+  showKnowledgeGraph.value = false
   showStudentManager.value = false
   conversations.value = []
   showPasswordSetup.value = false
@@ -55,6 +59,7 @@ function onLogin(result) {
 
   auth.setToken(token)
   resetSession()
+  landOnHome()
   isDrawerOpen.value = getWindowWidth() > 900
 
   const needPasswordSetup = Boolean(result && typeof result === 'object' && result.needPasswordSetup)
@@ -81,28 +86,48 @@ onBeforeUnmount(stopUnauthorized)
 
 function startNewChat() {
   showKnowledgeGaps.value = false
+  showKnowledgeGraph.value = false
   chat.resetConversation()
   chatKey.value += 1
+}
+
+// 回到首页（知识图谱），并收起其他占据主区域的页面
+function landOnHome() {
+  showMembership.value = false
+  showKnowledgeGaps.value = false
+  showKnowledgeGraph.value = true
 }
 
 // 知识薄弱点占据右侧主区域；手机上顺手收起抽屉
 function openKnowledgeGaps() {
   showKnowledgeGaps.value = true
+  showKnowledgeGraph.value = false
   if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
   }
 }
 
-// 从知识薄弱点切回某段历史对话时，主区域要回到对话界面
-function onSelectConversation() {
+// 知识图谱占据右侧主区域；与知识薄弱点互斥，手机上顺手收起抽屉
+function openKnowledgeGraph() {
+  showKnowledgeGraph.value = true
   showKnowledgeGaps.value = false
+  if (getWindowWidth() <= 900) {
+    isDrawerOpen.value = false
+  }
 }
 
-// 点击薄弱点关联的对话标题，直接跳到那次出错的对话
-function openConversationFromGaps(conversation) {
+// 从知识薄弱点 / 知识图谱切回某段历史对话时，主区域要回到对话界面
+function onSelectConversation() {
+  showKnowledgeGaps.value = false
+  showKnowledgeGraph.value = false
+}
+
+// 点击薄弱点 / 知识点关联的对话标题，直接跳到对应的对话
+function openConversationFromPanel(conversation) {
   if (!conversation?.id) return
   chat.selectConversation(conversation.id, conversation.title)
   showKnowledgeGaps.value = false
+  showKnowledgeGraph.value = false
   if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
   }
@@ -119,10 +144,13 @@ function openStudentManager() {
   showStudentManager.value = true
 }
 
-// 切换或新增学生后，之前的对话是按旧学生信息开始的，直接回到新对话
+// 切换或新增学生后，之前的对话是按旧学生信息开始的；
+// 清空对话状态并回到新学生的知识图谱首页
 function onStudentChanged() {
   showStudentManager.value = false
-  startNewChat()
+  chat.resetConversation()
+  chatKey.value += 1
+  landOnHome()
 }
 
 // 用户从侧栏主动设置密码
@@ -176,6 +204,7 @@ function onPasswordUpdated() {
     <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
       :need-password-setup="auth.needPasswordSetup" @openMembershipPage="openMembership"
       @openKnowledgeGaps="openKnowledgeGaps" @openPasswordSetup="openPasswordSetup"
+      @openKnowledgeGraph="openKnowledgeGraph"
       @passwordUpdated="onPasswordUpdated" @selectConversation="onSelectConversation"
       @openStudentSetup="openStudentManager" @logout="onLogout" />
 
@@ -183,7 +212,7 @@ function onPasswordUpdated() {
     </div>
 
     <div class="main-content">
-      <div v-show="!showKnowledgeGaps" class="chat-pane">
+      <div v-show="!showKnowledgeGaps && !showKnowledgeGraph" class="chat-pane">
         <header class="top-bar">
           <button class="icon-btn menu-btn" type="button" :aria-expanded="isDrawerOpen" aria-controls="app-sidebar"
             aria-label="切换对话列表" @click="isDrawerOpen = !isDrawerOpen">
@@ -210,7 +239,11 @@ function onPasswordUpdated() {
 
       <KnowledgeGapsPage v-if="showKnowledgeGaps" :token="auth.token" :conversations="conversations"
         @close="showKnowledgeGaps = false" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
-        @openConversation="openConversationFromGaps" />
+        @openConversation="openConversationFromPanel" />
+
+      <KnowledgeGraphPage v-if="showKnowledgeGraph" :token="auth.token" :student-id="student.currentStudentId"
+        @newConversation="startNewChat" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
+        @openConversation="openConversationFromPanel" />
     </div>
   </div>
 

@@ -1,4 +1,6 @@
 import json
+import logging
+import time
 from collections.abc import AsyncGenerator
 from typing import cast
 from openai.types import ReasoningEffort
@@ -10,8 +12,14 @@ from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.utils.message import resolve_messages_urls
 
 
-client = AsyncOpenAI(api_key=settings.TUTOR_API_KEY,
-                     base_url=settings.TUTOR_BASE_URL)
+logger = logging.getLogger(__name__)
+
+
+client = AsyncOpenAI(
+    api_key=settings.TUTOR_API_KEY,
+    base_url=settings.TUTOR_BASE_URL,
+    timeout=settings.LLM_TIMEOUT,
+)
 
 
 class LLM:
@@ -39,28 +47,43 @@ class LLM:
         self.content = ""
         self.title = None
         self.responses = []
-        for _ in range(settings.MAX_TOOL_ROUNDS):
+        for round_no in range(1, settings.MAX_TOOL_ROUNDS + 1):
+            logger.info(
+                "LLM round %d: 请求模型 (已有消息=%d)",
+                round_no,
+                len(messages) + len(self.responses),
+            )
+            request_started = time.perf_counter()
             stream = await client.chat.completions.create(
                 model=settings.TUTOR_MODEL,
                 messages=cast(list[ChatCompletionMessageParam],
-                              resolve_messages_urls(messages + [m for m, _ in self.responses])),
+                              resolve_messages_urls(messages + [m for m, _ in self.responses], True)),
                 tools=tools,
                 stream=True,
                 reasoning_effort=reasoning_effort,
                 extra_body={
                     "thinking": {"type": "enabled"},
-                    "title": {"enabled": title}
+                    # 第一轮经常以工具调用结束，此时模型不会返回标题。
+                    # 在拿到标题前，后续的工具轮次需要继续请求标题。
+                    "title": {"enabled": bool(title and self.title is None)}
                 },
             )
-            if title:
-                title = False
+            logger.info("LLM round %d: 流已建立，开始接收", round_no)
 
             round_content = ""
             reasoning_content = ""
             tool_calls = []
             usage = None
+            chunk_count = 0
 
             async for chunk in stream:
+                chunk_count += 1
+                if chunk_count == 1:
+                    logger.info(
+                        "LLM round %d: 收到首个 chunk (%.2fs)",
+                        round_no,
+                        time.perf_counter() - request_started,
+                    )
                 if chunk.usage:
                     usage = chunk.usage
 
@@ -95,29 +118,37 @@ class LLM:
                     for call in delta.tool_calls:
                         index = call.index
 
-
-                    while len(tool_calls) <= index:
-                        tool_calls.append({
+                        while len(tool_calls) <= index:
+                            tool_calls.append({
                                 "id": "",
                                 "type": "function",
                                 "function": {
-                                    "name": "",
-                                    "arguments": "",
+                                        "name": "",
+                                        "arguments": "",
                                 },
                             })
 
-                    current = tool_calls[index]
+                        current = tool_calls[index]
 
-                    if call.id:
-                        current["id"] += call.id
+                        if call.id:
+                            current["id"] += call.id
 
-                    if call.function:
-                        if call.function.name:
-                            current["function"]["name"] += call.function.name
+                        if call.function:
+                            if call.function.name:
+                                current["function"]["name"] += call.function.name
 
-                        if call.function.arguments:
-                            current["function"]["arguments"] += call.function.arguments
+                            if call.function.arguments:
+                                current["function"]["arguments"] += call.function.arguments
 
+            logger.info(
+                "LLM round %d: 流结束 (chunks=%d content_chars=%d reasoning_chars=%d tool_calls=%d, %.2fs)",
+                round_no,
+                chunk_count,
+                len(round_content),
+                len(reasoning_content),
+                len(tool_calls),
+                time.perf_counter() - request_started,
+            )
 
             if not tool_calls:
                 self.responses.append(({
@@ -136,19 +167,48 @@ class LLM:
             }, usage))
 
             for call in tool_calls:
+                event = None
+                tool_name = call["function"]["name"]
                 try:
                     arguments = json.loads(call["function"]["arguments"])
+                except (json.JSONDecodeError, TypeError):
+                    logger.warning(
+                        "工具 %s 参数解析失败: %r",
+                        tool_name,
+                        call["function"]["arguments"],
+                    )
+                    result = '参数解析错误'
+                else:
+                    logger.info(
+                        "工具 %s: 开始执行 args=%s",
+                        tool_name,
+                        str(arguments)[:200],
+                    )
                     result = await self.execute_tool(
-                        name=call["function"]["name"],
+                        name=tool_name,
                         arguments=arguments,
                     )
-                except Exception as e:
-                    result = '参数解析错误'
+                    logger.info(
+                        "工具 %s: 执行完成 result=%s",
+                        tool_name,
+                        str(result)[:200],
+                    )
+                    if (
+                        tool_name == 'add_knowledge_point'
+                        and isinstance(arguments, dict)
+                        and arguments.get("point_name")
+                    ):
+                        event = f"添加知识点{arguments['point_name']}"
+                        yield {
+                            "type": "event",
+                            "event": event,
+                        }
 
                 self.responses.append(({
                     "role": "tool",
                     "tool_call_id": call["id"],
                     "content": json.dumps(result, ensure_ascii=False),
+                    "event": event,
                 }, None))
         yield {
             'type': 'error',

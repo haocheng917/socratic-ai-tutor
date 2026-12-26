@@ -1,5 +1,6 @@
 import base64
 import logging
+import time
 from datetime import UTC, datetime
 
 import dashscope
@@ -12,6 +13,7 @@ from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import get_db
 from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.models import Message, Student, TutorConversation, TutorMode, User
+from socratic_ai_tutor.repository.conversation_knowledge_point_repository import ConversationKnowledgePointRepository
 from socratic_ai_tutor.repository.knowledge_point import KnowledgePointRepository
 from socratic_ai_tutor.repository.knowledge_relation import KnowledgeRelationRepository
 from socratic_ai_tutor.repository.mistake import MistakeRepository
@@ -79,6 +81,11 @@ PROMPT = {
 对于错误的答案，指出错误原因并帮助学生理解相关知识。
 确保题目条件完整、表述准确、答案合理且可验证。
 """,
+    TutorMode.CUSTOM: r"""
+你是一名耐心、专业的 AI 导师。
+请根据用户在对话中提出的学习目标、教学节奏、讲解深度和回答风格，调整你的教学方式。
+在满足用户需求的同时，确保知识准确、逻辑严谨。
+""",
 }
 
 tools: list[ChatCompletionToolUnionParam] = [
@@ -103,8 +110,8 @@ tools: list[ChatCompletionToolUnionParam] = [
     {
         "type": "function",
         "function": {
-            "name": "get_knowledge_point_id",
-            "description": "获取此题涉及的单个知识点的id, 在明确学生使用此知识点解题时必须调用，无论学生掌握情况如何",
+            "name": "add_knowledge_point",
+            "description": "添加此题涉及的单个知识点，返回知识点的信息包括id和mastery（掌握程度), 在明确学生使用此知识点解题时必须调用，无论学生掌握情况如何",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -237,7 +244,7 @@ async def check_conversation_quota(
 
 
 async def start(user: User, student: Student, tutor_mode: TutorMode, db: AsyncSession):
-    conversation = await TutorRepository.create_conversation(db, user.id, tutor_mode)
+    conversation = await TutorRepository.create_conversation(db, user_id=user.id, tutor_mode=tutor_mode, student_id=student.id)
     prompt = PROMPT[tutor_mode] + \
         f"学生当前年级为{student.grade.label}，所在地区为{student.region}。" + COMMON_PROMPT
     conversation.messages.append(
@@ -255,19 +262,26 @@ async def start(user: User, student: Student, tutor_mode: TutorMode, db: AsyncSe
 
 
 async def chat(conversation: TutorConversation, user: User, student: Student, user_text, db: AsyncSession, enable_tts: bool = True):
+    started_at = time.perf_counter()
+    conversation_id = conversation.id
+    logger.info("chat[%s]: 开始处理 (user_id=%s)", conversation_id, user.id)
 
     async def set_subject(subject: str):
         conversation.subject = subject
         await db.flush()
         return "Success"
 
-    async def get_knowledge_point_id(point_name: str):
+    async def add_knowledge_point(point_name: str):
         if conversation.subject is None:
             return "请先设置subject"
         result = await KnowledgePointRepository.search_knowledge_points(db, point_name, subject=conversation.subject, student_id=student.id)
         if len(result) > 0:
-            return result[0].id
-        return (await KnowledgePointRepository.add_knowledge_point(db, student.id, point_name, conversation.subject)).id
+            point = result[0]
+        else:
+            point = await KnowledgePointRepository.add_knowledge_point(db, student.id, point_name, conversation.subject)
+        if not await ConversationKnowledgePointRepository.exist(db, conversation.id, point.id):
+            await ConversationKnowledgePointRepository.add(db, conversation.id, point.id)
+        return {'id': point.id, 'mastery': point.mastery}
 
     async def create_knowledge_relation(point_a_id: int, point_b_id: int):
         result = await KnowledgeRelationRepository.get_knowledge_relation(db, point_a_id, point_b_id)
@@ -304,23 +318,36 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
             content=user_text,
         )
     )
+    # 对话列表按最近使用时间排序：每次发消息都刷新会话时间，
+    # 不能依赖 context_tokens 等字段的副作用。
+    conversation.updated_at = datetime.now(UTC)
     await db.flush()
+    logger.info("chat[%s]: 用户消息已写入 (%.2fs)", conversation_id,
+                time.perf_counter() - started_at)
 
     is_first_message = conversation.title is None
 
     llm = LLM({
         'set_subject': set_subject,
-        'get_knowledge_point_id': get_knowledge_point_id,
+        'add_knowledge_point': add_knowledge_point,
         'create_knowledge_relation': create_knowledge_relation,
         'update_mastery': update_mastery,
         'get_mastery': get_mastery,
         'add_mistake': add_mistake,
     })
+    logger.info("chat[%s]: 开始调用 LLM (is_first_message=%s)",
+                conversation_id, is_first_message)
     async for event in llm.send_message(conversation.messages, "high", tools, is_first_message):
         if event['type'] == 'done':
             pass
         else:
             yield event
+    logger.info(
+        "chat[%s]: LLM 调用结束 (responses=%d, %.2fs)",
+        conversation_id,
+        len(llm.responses),
+        time.perf_counter() - started_at,
+    )
 
     for msg, usage in llm.responses:
         conversation.messages.append(
@@ -344,41 +371,48 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
             )
 
     await db.flush()
+    logger.info("chat[%s]: 消息与用量已落库 (%.2fs)", conversation_id,
+                time.perf_counter() - started_at)
 
     if llm.title is not None:
         conversation.title = llm.title
 
-    if enable_tts:
-        yield {
-            "type": "audio_start",
-            "format": "pcm",
-            "sample_rate": 24000,
-        }
-        content = llm.content
-        with tts_client.audio.tts.connect(
-            model=settings.TTS_MODEL,
-            voice=settings.TTS_VOICE,
-            format="pcm",
-            sample_rate=24000,
-        ) as session:
-            session.send_text(content)
-            session.stop()
+    # if enable_tts:
+    #     logger.info("chat[%s]: 开始 TTS (content_chars=%d)", conversation_id, len(llm.content))
+    #     yield {
+    #         "type": "audio_start",
+    #         "format": "pcm",
+    #         "sample_rate": 24000,
+    #     }
+    #     content = llm.content
+    #     with tts_client.audio.tts.connect(
+    #         model=settings.TTS_MODEL,
+    #         voice=settings.TTS_VOICE,
+    #         format="pcm",
+    #         sample_rate=24000,
+    #     ) as session:
+    #         session.send_text(content)
+    #         session.stop()
 
-            for chunk in session.audio_chunks():
-                yield {
-                    "type": "audio",
-                    "audio": base64.b64encode(chunk).decode("utf-8")
-                }
+    #         logger.info("chat[%s]: TTS 请求已发送，开始接收音频 (%.2fs)", conversation_id, time.perf_counter() - started_at)
+    #         for chunk in session.audio_chunks():
+    #             yield {
+    #                 "type": "audio",
+    #                 "audio": base64.b64encode(chunk).decode("utf-8")
+    #             }
+    #         logger.info("chat[%s]: TTS 音频接收完成 (%.2fs)", conversation_id, time.perf_counter() - started_at)
 
-            tts_usage = session.usage
-            if tts_usage is None:
-                logger.warning("TTS 响应缺少 usage，跳过本次计费记录")
-            else:
-                await UsageRepository.create_usage(
-                    db, user.id, conversation.id, conversation.messages[-1].id,
-                    type='tts',
-                    model=settings.TTS_MODEL,
-                    characters=tts_usage['characters']
-                )
+    #         tts_usage = session.usage
+    #         if tts_usage is None:
+    #             logger.warning("TTS 响应缺少 usage，跳过本次计费记录")
+    #         else:
+    #             await UsageRepository.create_usage(
+    #                 db, user.id, conversation.id, conversation.messages[-1].id,
+    #                 type='tts',
+    #                 model=settings.TTS_MODEL,
+    #                 characters=tts_usage['characters']
+    #             )
 
     await db.commit()
+    logger.info("chat[%s]: 完成 (总耗时 %.2fs)", conversation_id,
+                time.perf_counter() - started_at)
