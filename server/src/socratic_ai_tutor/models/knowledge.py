@@ -47,7 +47,8 @@ class Mistake(Base):
     description: Mapped[str] = mapped_column(String, nullable=False)
     point_id: Mapped[int | None] = mapped_column(
         ForeignKey('knowledge_points.id'))
-    message_id: Mapped[int] = mapped_column(ForeignKey('messages.id'))
+    # 历史错误没有关联到对话消息，因此允许为空；新记录都会带上来源消息
+    message_id: Mapped[int | None] = mapped_column(ForeignKey('messages.id'))
     student_id: Mapped[int] = mapped_column(ForeignKey('students.id'))
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now()

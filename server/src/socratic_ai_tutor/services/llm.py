@@ -221,7 +221,7 @@ class LLM:
                         and isinstance(arguments, dict)
                         and arguments.get("mistake")
                     ):
-                        event = f"出现失误{arguments['arguments']}"
+                        event = f"出现失误{arguments['mistake']}"
                     if event:
                         yield {
                             "type": "event",

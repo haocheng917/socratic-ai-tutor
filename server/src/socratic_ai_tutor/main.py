@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from socratic_ai_tutor.api import admin, auth, conversation, knowledge_gap, knowledge_point, membership, student, tutor, upload
+from socratic_ai_tutor.api import admin, auth, conversation, knowledge_point, membership, mistake, student, tutor, upload
 from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import engine
 from socratic_ai_tutor.models import Base
@@ -30,6 +30,13 @@ async def lifespan(app: FastAPI):
             # 开发/测试环境不经过 alembic，create_all 也不会建扩展；
             # 知识点模糊搜索依赖 pg_trgm（生产环境由 alembic 迁移创建）
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+            # create_all 只会创建缺失的表，不会给已有表补列；
+            # 这里补上后来新增的 mistakes.message_id，让开发/测试库重启后即可生效
+            # （生产环境仍由 alembic 迁移负责）
+            await conn.execute(text(
+                "ALTER TABLE mistakes ADD COLUMN IF NOT EXISTS message_id INTEGER "
+                "REFERENCES messages(id)"
+            ))
     else:
         logger.info("APP_ENV=production，跳过自动建表，请使用 alembic 迁移")
     if settings.TEST_VERIFY_CODE:
@@ -56,11 +63,11 @@ app.include_router(tutor.router)
 app.include_router(upload.router)
 app.include_router(auth.router)
 app.include_router(membership.router)
-app.include_router(knowledge_gap.router)
 app.include_router(admin.router)
 app.include_router(conversation.router)
 app.include_router(student.router)
 app.include_router(knowledge_point.router)
+app.include_router(mistake.router)
 
 
 @app.get('/')

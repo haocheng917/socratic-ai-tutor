@@ -3,6 +3,7 @@
   - 数据来自 GET /knowledge-points/graph?student_id=&subject=
   - 按学科展示无向图：节点颜色表示掌握程度，可拖动节点 / 平移缩放画布
   - 点击节点后通过 GET /conversations/?student_id=&knowledge_point= 查看相关对话
+  - 同时通过 GET /mistakes/?student_id=&point_id= 展示这个知识点之前记录的错误
   - 登录后的首页；右上角「新对话」进入新的对话流程，历史对话从侧边栏打开
 -->
 
@@ -80,6 +81,14 @@ const relatedLoaded = ref(false)
 const relatedError = ref('')
 const conversationCache = new Map()
 let conversationSeq = 0
+
+// 选中知识点之前被 AI 导师记录下来的错误
+const mistakes = ref([])
+const mistakesLoading = ref(false)
+const mistakesLoaded = ref(false)
+const mistakesError = ref('')
+const mistakeCache = new Map()
+let mistakeSeq = 0
 
 const neighborKeys = computed(() => {
   const keys = new Set()
@@ -220,6 +229,11 @@ function clearSelection() {
   relatedLoaded.value = false
   relatedError.value = ''
   conversationSeq += 1
+  mistakes.value = []
+  mistakesLoading.value = false
+  mistakesLoaded.value = false
+  mistakesError.value = ''
+  mistakeSeq += 1
 }
 
 function setActiveSubject(subject, { userInitiated = false } = {}) {
@@ -326,14 +340,84 @@ async function loadRelatedConversations(point, { force = false } = {}) {
   }
 }
 
+function normalizeMistakes(payload) {
+  const list = Array.isArray(payload) ? payload : []
+  const seen = new Set()
+  const result = []
+
+  list.forEach((item) => {
+    if (!item || item.id === null || item.id === undefined) return
+    const key = String(item.id)
+    if (seen.has(key)) return
+    const description = typeof item.description === 'string' ? item.description.trim() : ''
+    if (!description) return
+    seen.add(key)
+    result.push({ id: item.id, description })
+  })
+  return result
+}
+
+async function loadMistakes(point, { force = false } = {}) {
+  if (!point) return
+  const seq = ++mistakeSeq
+  const cached = mistakeCache.get(point.key)
+
+  if (cached && !force) {
+    mistakes.value = cached
+    mistakesLoading.value = false
+    mistakesLoaded.value = true
+    mistakesError.value = ''
+    return
+  }
+
+  mistakes.value = []
+  mistakesLoading.value = true
+  mistakesLoaded.value = false
+  mistakesError.value = ''
+
+  try {
+    const params = new URLSearchParams({
+      student_id: String(props.studentId ?? ''),
+      point_id: String(point.id),
+    })
+    const res = await fetchApi(`${baseUrl}/mistakes/?${params.toString()}`, {
+      headers: {
+        Accept: 'application/json',
+        'Authorization': `Bearer ${props.token}`,
+      },
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '加载出错记录失败'))
+    }
+
+    const list = normalizeMistakes(await res.json())
+    if (seq !== mistakeSeq) return
+    mistakeCache.set(point.key, list)
+    mistakes.value = list
+    mistakesLoaded.value = true
+  } catch (error) {
+    if (seq !== mistakeSeq) return
+    console.error(error)
+    mistakes.value = []
+    mistakesError.value = toErrorMessage(error, '加载出错记录失败')
+  } finally {
+    if (seq === mistakeSeq) mistakesLoading.value = false
+  }
+}
+
 function selectPoint(point) {
   if (!point || point.key === selectedPointId.value) return
   selectedPointId.value = point.key
   loadRelatedConversations(point)
+  loadMistakes(point)
 }
 
 function retryRelatedConversations() {
   if (selectedPoint.value) loadRelatedConversations(selectedPoint.value, { force: true })
+}
+
+function retryMistakes() {
+  if (selectedPoint.value) loadMistakes(selectedPoint.value, { force: true })
 }
 
 function openConversation(conversation) {
@@ -765,6 +849,46 @@ onBeforeUnmount(() => {
                       aria-hidden="true"></span>
                     <span>{{ neighbor.name }}</span>
                   </button>
+                </div>
+              </section>
+
+              <section class="graph-mistakes" aria-label="出错记录" aria-live="polite">
+                <h3 class="graph-section-title">
+                  出错记录
+                  <span v-if="mistakesLoaded" class="graph-section-count">{{ mistakes.length }}</span>
+                </h3>
+                <p class="graph-mistakes-sub">AI 导师在之前的对话里记录下你在这个知识点上的错误，复习时可以重点看看。</p>
+
+                <div v-if="mistakesLoading" class="graph-conversation-list" aria-label="正在加载出错记录">
+                  <div v-for="n in 2" :key="`mistake-skeleton-${n}`" class="graph-conversation-skeleton"
+                    aria-hidden="true">
+                    <span class="graph-conversation-skeleton-icon"></span>
+                    <span class="graph-conversation-skeleton-line"></span>
+                  </div>
+                </div>
+
+                <div v-else-if="mistakesError" class="graph-related-state">
+                  <ErrorNotice title="没能加载出错记录" :message="mistakesError" :dismissible="false" />
+                  <button class="graph-retry" type="button" @click="retryMistakes">再试一次</button>
+                </div>
+
+                <div v-else-if="mistakesLoaded && !mistakes.length" class="graph-related-state">
+                  <span class="graph-related-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6l-7-3Z" />
+                      <path d="m9.5 12 1.8 1.8 3.4-3.6" />
+                    </svg>
+                  </span>
+                  <strong>暂时没有出错记录</strong>
+                  <p>AI 导师发现你出错后，会把错误记录在这里。</p>
+                </div>
+
+                <div v-else class="graph-mistake-list">
+                  <article v-for="(mistake, index) in mistakes" :key="mistake.id" class="graph-mistake">
+                    <span class="graph-mistake-index" aria-hidden="true">{{ index + 1 }}</span>
+                    <p class="graph-mistake-text">{{ mistake.description }}</p>
+                  </article>
                 </div>
               </section>
 
@@ -1742,6 +1866,59 @@ onBeforeUnmount(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+}
+
+.graph-mistakes {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--graph-line);
+}
+
+.graph-mistakes-sub {
+  margin: 6px 0 11px;
+  color: var(--graph-muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.graph-mistake-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.graph-mistake {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 11px;
+  border: 1px solid #f0dcd7;
+  border-radius: 11px;
+  background: #fdf7f5;
+}
+
+.graph-mistake-index {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f7e3de;
+  color: #a85545;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.graph-mistake-text {
+  min-width: 0;
+  margin: 0;
+  color: var(--graph-ink-soft);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .graph-related {

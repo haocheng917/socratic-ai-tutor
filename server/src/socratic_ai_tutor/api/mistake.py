@@ -14,7 +14,7 @@ router = APIRouter(prefix="/mistakes", tags=["Mistakes"])
 
 
 @router.get('/')
-async def get_mistakes(point_id: int, student_id: int, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def get_mistakes(student_id: int, point_id: int | None = None, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     student = await StudentRepository.get_student(db, student_id, user.id)
     if student is None:
         raise HTTPException(status_code=404, detail='未找到该学生')
