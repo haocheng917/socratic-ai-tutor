@@ -11,7 +11,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useStudentStore } from '../../stores/student'
 import { onUnauthorized } from '../../utils/http'
 import MembershipPage from '../../components/MembershipPage.vue'
-import KnowledgeGapsPage from '../../components/KnowledgeGapsPage.vue'
+import MistakesPage from '../../components/MistakesPage.vue'
 import KnowledgeGraphPage from '../../components/KnowledgeGraphPage.vue'
 import { getWindowWidth } from '../../utils/platform'
 
@@ -22,7 +22,7 @@ const isDrawerOpen = ref(getWindowWidth() > 900)
 const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
-const showKnowledgeGaps = ref(false)
+const showMistakes = ref(false)
 // 知识图谱是登录后的首页
 const showKnowledgeGraph = ref(true)
 const showStudentManager = ref(false)
@@ -31,7 +31,7 @@ const showPasswordSetup = ref(false)
 
 function resetSession() {
   showMembership.value = false
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   showKnowledgeGraph.value = false
   showStudentManager.value = false
   conversations.value = []
@@ -85,7 +85,7 @@ const stopUnauthorized = onUnauthorized(() => {
 onBeforeUnmount(stopUnauthorized)
 
 function startNewChat() {
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   showKnowledgeGraph.value = false
   chat.resetConversation()
   chatKey.value += 1
@@ -94,39 +94,39 @@ function startNewChat() {
 // 回到首页（知识图谱），并收起其他占据主区域的页面
 function landOnHome() {
   showMembership.value = false
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   showKnowledgeGraph.value = true
 }
 
-// 知识薄弱点占据右侧主区域；手机上顺手收起抽屉
-function openKnowledgeGaps() {
-  showKnowledgeGaps.value = true
+// 出错记录占据右侧主区域；手机上顺手收起抽屉
+function openMistakes() {
+  showMistakes.value = true
   showKnowledgeGraph.value = false
   if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
   }
 }
 
-// 知识图谱占据右侧主区域；与知识薄弱点互斥，手机上顺手收起抽屉
+// 知识图谱占据右侧主区域；与出错记录互斥，手机上顺手收起抽屉
 function openKnowledgeGraph() {
   showKnowledgeGraph.value = true
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
   }
 }
 
-// 从知识薄弱点 / 知识图谱切回某段历史对话时，主区域要回到对话界面
+// 从出错记录 / 知识图谱切回某段历史对话时，主区域要回到对话界面
 function onSelectConversation() {
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   showKnowledgeGraph.value = false
 }
 
-// 点击薄弱点 / 知识点关联的对话标题，直接跳到对应的对话
+// 点击知识点关联的对话标题，直接跳到对应的对话
 function openConversationFromPanel(conversation) {
   if (!conversation?.id) return
   chat.selectConversation(conversation.id, conversation.title)
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   showKnowledgeGraph.value = false
   if (getWindowWidth() <= 900) {
     isDrawerOpen.value = false
@@ -134,7 +134,7 @@ function openConversationFromPanel(conversation) {
 }
 
 function openMembership() {
-  showKnowledgeGaps.value = false
+  showMistakes.value = false
   showMembership.value = true
 }
 
@@ -203,7 +203,7 @@ function onPasswordUpdated() {
   <div v-else class="layout-container">
     <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
       :need-password-setup="auth.needPasswordSetup" @openMembershipPage="openMembership"
-      @openKnowledgeGaps="openKnowledgeGaps" @openPasswordSetup="openPasswordSetup"
+      @openMistakes="openMistakes" @openPasswordSetup="openPasswordSetup"
       @openKnowledgeGraph="openKnowledgeGraph"
       @passwordUpdated="onPasswordUpdated" @selectConversation="onSelectConversation"
       @openStudentSetup="openStudentManager" @logout="onLogout" />
@@ -212,7 +212,7 @@ function onPasswordUpdated() {
     </div>
 
     <div class="main-content">
-      <div v-show="!showKnowledgeGaps && !showKnowledgeGraph" class="chat-pane">
+      <div v-show="!showMistakes && !showKnowledgeGraph" class="chat-pane">
         <header class="top-bar">
           <button class="icon-btn menu-btn" type="button" :aria-expanded="isDrawerOpen" aria-controls="app-sidebar"
             aria-label="切换对话列表" @click="isDrawerOpen = !isDrawerOpen">
@@ -237,9 +237,8 @@ function onPasswordUpdated() {
         <Chat :key="chatKey" :token="auth.token" v-model="conversations" />
       </div>
 
-      <KnowledgeGapsPage v-if="showKnowledgeGaps" :token="auth.token" :conversations="conversations"
-        @close="showKnowledgeGaps = false" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
-        @openConversation="openConversationFromPanel" />
+      <MistakesPage v-if="showMistakes" :token="auth.token" :student-id="student.currentStudentId"
+        @close="showMistakes = false" @toggleDrawer="isDrawerOpen = !isDrawerOpen" />
 
       <KnowledgeGraphPage v-if="showKnowledgeGraph" :token="auth.token" :student-id="student.currentStudentId"
         @newConversation="startNewChat" @toggleDrawer="isDrawerOpen = !isDrawerOpen"

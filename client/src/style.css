@@ -94,7 +94,7 @@ label:focus-visible {
   position: relative;
 }
 
-/* 对话界面：和知识薄弱点页共用右侧主区域，切换时保留聊天状态 */
+/* 对话界面：和出错记录页共用右侧主区域，切换时保留聊天状态 */
 .chat-pane {
   display: flex;
   flex: 1;
@@ -260,7 +260,7 @@ label:focus-visible {
   margin: 0 0 8px;
 }
 
-/* ---------- 知识薄弱点入口（侧栏，会员按钮下方） ---------- */
+/* ---------- 出错记录入口（侧栏，会员按钮下方） ---------- */
 .drawer-feature-nav {
   display: flex;
   flex-direction: column;
@@ -268,11 +268,11 @@ label:focus-visible {
   margin: 0 0 18px;
 }
 
-.drawer-feature-nav .drawer-gaps-btn {
+.drawer-feature-nav .drawer-feature-btn {
   margin: 0;
 }
 
-.drawer-gaps-btn {
+.drawer-feature-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -292,25 +292,25 @@ label:focus-visible {
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
-.drawer-gaps-btn svg {
+.drawer-feature-btn svg {
   flex: none;
   width: 16px;
   height: 16px;
   color: var(--accent);
 }
 
-.drawer-gaps-btn:hover {
+.drawer-feature-btn:hover {
   border-color: #b7d2c3;
   background: linear-gradient(180deg, #f3f9f5 0%, #e3efe8 100%);
   color: var(--accent-strong);
   transform: translateY(-1px);
 }
 
-.drawer-gaps-btn:active {
+.drawer-feature-btn:active {
   transform: translateY(0);
 }
 
-.drawer-gaps-btn:focus-visible {
+.drawer-feature-btn:focus-visible {
   outline-color: rgba(47, 107, 87, 0.45);
 }
 

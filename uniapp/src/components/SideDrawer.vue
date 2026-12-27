@@ -18,7 +18,7 @@ const props = defineProps({
   // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
   needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openMistakes', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
 const chat = useChatStore()
 const student = useStudentStore()
 
@@ -387,14 +387,14 @@ function onDocumentKeydown(event) {
       </button>
 
       <div class="drawer-feature-nav">
-        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGraph')">
+        <button class="drawer-feature-btn" type="button" @click="emit('openKnowledgeGraph')">
           <AppIcon name="icon-graph-network" aria-hidden="true" />
           <span>知识图谱</span>
         </button>
 
-        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
+        <button class="drawer-feature-btn" type="button" @click="emit('openMistakes')">
           <AppIcon name="icon-adeae9ba98" aria-hidden="true" />
-          <span>知识薄弱点</span>
+          <span>出错记录</span>
         </button>
       </div>
 

@@ -30,7 +30,7 @@ MEMBERSHIP_PLANS = {
         "conversation_token_limit": 10000,
         'describe': [
             '每日 10 次对话',
-            '解锁记录知识薄弱点功能',
+            '解锁出错记录功能',
             '单对话长度 10000 Token'
         ]
     },
@@ -43,7 +43,7 @@ MEMBERSHIP_PLANS = {
         "conversation_token_limit": 1000000,
         'describe': [
             '每日 20 次对话',
-            '解锁记录知识薄弱点功能',
+            '解锁出错记录功能',
             '单对话长度 1000000 Token',
             '升级时，当前会员剩余时间将按照原套餐与新套餐的价格比例折算，并计入新会员有效期。'
         ]

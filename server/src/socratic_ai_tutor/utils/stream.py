@@ -70,4 +70,4 @@ class StreamMetadataParser:
                 logger.warning("metadata 解析失败: %r", self.metadata)
                 return {}
         else:
-            return {'knowledge_gaps': []}
+            return {}

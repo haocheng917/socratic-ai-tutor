@@ -6,7 +6,6 @@ from .knowledge import (
     KnowledgeRelation,
     Mistake,
 )
-from .knowledge_gap import KnowledgeGap, KnowledgeGapOccurrence
 from .membership import Order
 from .student import Grade, Student
 from .usage import Usage
@@ -16,8 +15,6 @@ __all__ = [
     "Base",
     "ConversationKnowledgePoint",
     "Grade",
-    "KnowledgeGap",
-    "KnowledgeGapOccurrence",
     "KnowledgePoint",
     "KnowledgeRelation",
     "Message",

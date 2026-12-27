@@ -16,7 +16,7 @@ const props = defineProps({
   // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
   needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openKnowledgeGaps', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openMistakes', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
 const chat = useChatStore()
 const student = useStudentStore()
 
@@ -417,7 +417,7 @@ function onDocumentKeydown(event) {
       </button>
 
       <div class="drawer-feature-nav">
-        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGraph')">
+        <button class="drawer-feature-btn" type="button" @click="emit('openKnowledgeGraph')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
             stroke-linejoin="round" aria-hidden="true">
             <circle cx="6" cy="6" r="2.5" />
@@ -428,13 +428,13 @@ function onDocumentKeydown(event) {
           <span>知识图谱</span>
         </button>
 
-        <button class="drawer-gaps-btn" type="button" @click="emit('openKnowledgeGaps')">
+        <button class="drawer-feature-btn" type="button" @click="emit('openMistakes')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
             stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.4 1 1.1 1 1.9V17h5.2v-1.3c0-.8.4-1.5 1-1.9A6 6 0 0 0 12 3Z" />
             <path d="M9.5 20.5h5" />
           </svg>
-          <span>知识薄弱点</span>
+          <span>出错记录</span>
         </button>
       </div>
 

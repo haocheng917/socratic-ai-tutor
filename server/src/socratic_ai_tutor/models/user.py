@@ -12,7 +12,6 @@ from .base import Base
 
 if TYPE_CHECKING:
     from .conversation import TutorConversation
-    from .knowledge_gap import KnowledgeGap
     from .membership import Order
     from .student import Student
 
@@ -55,9 +54,6 @@ class User(Base):
         order_by="TutorConversation.updated_at.desc()",
     )
     orders: Mapped[list[Order]] = relationship(
-        back_populates="user"
-    )
-    knowledge_gaps: Mapped[list[KnowledgeGap]] = relationship(
         back_populates="user"
     )
     students: Mapped[list[Student]] = relationship(
