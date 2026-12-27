@@ -13,7 +13,7 @@ class TunnelUnavailableError extends Error {}
 //   data: {"type":"title","title":"..."}
 //   data: {"type":"audio_start","format":"pcm","sample_rate":24000}
 //   data: {"type":"audio","audio":"<base64>"}
-//   data: {"type":"event","event":"添加知识点..."}
+//   data: {"type":"event","event":{"type":"add_knowledge_point","data":{...}}}
 //   data: [DONE]
 export async function streamChat({
   baseUrl,
@@ -106,7 +106,7 @@ export async function streamChat({
         })
       } else if (event.type === 'audio' && typeof event.audio === 'string') {
         onAudio?.(event.audio)
-      } else if (event.type === 'event' && typeof event.event === 'string') {
+      } else if (event.type === 'event' && event.event != null) {
         onEvent?.(event.event)
       } else if (event.type === 'error') {
         // 后端以后如果用事件传业务错误，这里能接住

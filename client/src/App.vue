@@ -26,6 +26,14 @@ const showKnowledgeGraph = ref(true)
 const showStudentManager = ref(false)
 // 登录接口返回 need_password_setup 时弹出的设置密码提示
 const showPasswordSetup = ref(false)
+// 从知识图谱进入训练时，交给 Chat 自动发送的首条消息
+const pendingChatMode = ref('')
+const pendingChatPrompt = ref('')
+
+function clearPendingChat() {
+  pendingChatMode.value = ''
+  pendingChatPrompt.value = ''
+}
 
 function resetSession() {
   showMembership.value = false
@@ -34,6 +42,7 @@ function resetSession() {
   showStudentManager.value = false
   conversations.value = []
   showPasswordSetup.value = false
+  clearPendingChat()
   chat.reset()
   chatKey.value += 1
 }
@@ -85,6 +94,7 @@ onBeforeUnmount(stopUnauthorized)
 function startNewChat() {
   showMistakes.value = false
   showKnowledgeGraph.value = false
+  clearPendingChat()
   chat.resetConversation()
   chatKey.value += 1
 }
@@ -131,6 +141,18 @@ function openConversationFromPanel(conversation) {
   }
 }
 
+// 从知识点详情进入专项训练：新建对话并自动发送“训练这个知识点：知识点（学科）”
+function trainKnowledgePoint(point) {
+  if (!point?.name) return
+
+  startNewChat()
+  pendingChatMode.value = 'training'
+  pendingChatPrompt.value = `训练这个知识点：${point.name}${point.subject ? `（${point.subject}）` : ''}`
+  if (window.innerWidth <= 900) {
+    isDrawerOpen.value = false
+  }
+}
+
 function openMembership() {
   showMistakes.value = false
   showMembership.value = true
@@ -146,6 +168,7 @@ function openStudentManager() {
 // 清空对话状态并回到新学生的知识图谱首页
 function onStudentChanged() {
   showStudentManager.value = false
+  clearPendingChat()
   chat.resetConversation()
   chatKey.value += 1
   landOnHome()
@@ -240,14 +263,16 @@ function onPasswordUpdated() {
           </button>
         </header>
 
-        <Chat :key="chatKey" :token="auth.token" v-model="conversations" />
+        <Chat :key="chatKey" :token="auth.token" v-model="conversations"
+          :initial-tutor-mode="pendingChatMode" :initial-message="pendingChatPrompt"
+          @initial-message-consumed="clearPendingChat" />
       </div>
 
       <MistakesPage v-if="showMistakes" :token="auth.token" :student-id="student.currentStudentId"
         @close="showMistakes = false" @toggleDrawer="isDrawerOpen = !isDrawerOpen" />
 
       <KnowledgeGraphPage v-if="showKnowledgeGraph" :token="auth.token" :student-id="student.currentStudentId"
-        @newConversation="startNewChat" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
+        @newConversation="startNewChat" @trainPoint="trainKnowledgePoint" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
         @openConversation="openConversationFromPanel" />
     </div>
   </div>

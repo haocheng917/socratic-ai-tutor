@@ -22,6 +22,7 @@ class TutorMode(StrEnum):
     LEARNING = "learning"      # 学习知识点
     TRAINING = "training"      # 专项训练
     CORRECTION = "correction"  # 题目批改
+    ANALYSIS = "analysis"      # 作业/试卷分析
     CUSTOM = "custom"          # 自定义
 
 
@@ -77,7 +78,7 @@ class Message(Base):
     )
     tool_calls: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
     tool_call_id: Mapped[str | None] = mapped_column(String, nullable=True)
-    event: Mapped[str | None] = mapped_column(String, nullable=True)
+    event: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),

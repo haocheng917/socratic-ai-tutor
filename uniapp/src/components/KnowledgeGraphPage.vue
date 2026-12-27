@@ -4,7 +4,7 @@
   - 用 view 节点 + CSS 边绘制无向图，兼容不支持内联 SVG 的小程序
   - 节点颜色表示掌握程度；支持拖动节点、拖动空白处平移、缩放
   - 点击节点后通过 GET /conversations/?student_id=&knowledge_point= 查看相关对话
-  - 同时通过 GET /mistakes/?student_id=&point_id= 展示这个知识点之前记录的错误
+  - 同时通过 GET /mistakes/?student_id=&point_id= 展示该知识点的出错记录
   - 登录后的首页；右上角「新对话」进入新的对话流程
 -->
 
@@ -35,7 +35,7 @@ const props = defineProps({
   studentId: { type: [Number, String], default: null },
 })
 
-const emit = defineEmits(['newConversation', 'toggleDrawer', 'openConversation'])
+const emit = defineEmits(['newConversation', 'trainPoint', 'toggleDrawer', 'openConversation'])
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const LEGEND = [...MASTERY_LEVELS, UNKNOWN_MASTERY]
@@ -83,7 +83,6 @@ const relatedError = ref('')
 const conversationCache = new Map()
 let conversationSeq = 0
 
-// 选中知识点之前被 AI 导师记录下来的错误
 const mistakes = ref([])
 const mistakesLoading = ref(false)
 const mistakesLoaded = ref(false)
@@ -102,10 +101,6 @@ const neighborKeys = computed(() => {
   })
   return keys
 })
-
-const neighborPoints = computed(
-  () => [...neighborKeys.value].map((key) => activePointMap.value.get(key)).filter(Boolean),
-)
 
 const renderedEdges = computed(() =>
   activeState.value.edges
@@ -313,6 +308,24 @@ function normalizeConversations(payload) {
   return result
 }
 
+function normalizeMistakes(payload) {
+  const list = Array.isArray(payload) ? payload : []
+  const seen = new Set()
+  const result = []
+
+  list.forEach((item, index) => {
+    if (!item || typeof item !== 'object') return
+    const description = typeof item.description === 'string' ? item.description.trim() : ''
+    if (!description) return
+    const key = item.id == null ? `index-${index}` : String(item.id)
+    if (seen.has(key)) return
+    seen.add(key)
+    result.push({ id: item.id ?? key, description })
+  })
+
+  return result
+}
+
 async function loadRelatedConversations(point, { force = false } = {}) {
   if (!point) return
   const seq = ++conversationSeq
@@ -357,23 +370,6 @@ async function loadRelatedConversations(point, { force = false } = {}) {
   } finally {
     if (seq === conversationSeq) relatedLoading.value = false
   }
-}
-
-function normalizeMistakes(payload) {
-  const list = Array.isArray(payload) ? payload : []
-  const seen = new Set()
-  const result = []
-
-  list.forEach((item) => {
-    if (!item || item.id === null || item.id === undefined) return
-    const key = String(item.id)
-    if (seen.has(key)) return
-    const description = typeof item.description === 'string' ? item.description.trim() : ''
-    if (!description) return
-    seen.add(key)
-    result.push({ id: item.id, description })
-  })
-  return result
 }
 
 async function loadMistakes(point, { force = false } = {}) {
@@ -440,6 +436,14 @@ function retryMistakes() {
 function openConversation(conversation) {
   if (!conversation?.id) return
   emit('openConversation', conversation)
+}
+
+function trainSelectedPoint() {
+  if (!selectedPoint.value?.name) return
+  emit('trainPoint', {
+    name: selectedPoint.value.name,
+    subject: activeSubject.value,
+  })
 }
 
 // ---------- 画布尺寸与视图 ----------
@@ -688,6 +692,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   conversationSeq += 1
+  mistakeSeq += 1
   drag = null
   clearTimeout(resizeTimer)
   if (typeof uni.offWindowResize === 'function') {
@@ -706,16 +711,12 @@ onBeforeUnmount(() => {
       <span class="graph-brand-mark" aria-hidden="true">
         <AppIcon name="icon-78b315311b" />
       </span>
-      <span class="graph-brand-copy">启问</span>
-
-      <span class="graph-nav-divider" aria-hidden="true"></span>
-      <span class="graph-nav-label">知识图谱</span>
+      <h1 id="graph-title" class="graph-title">知识图谱</h1>
     </header>
 
     <main class="graph-main">
-      <section class="graph-toolbar" aria-labelledby="graph-title">
+      <section class="graph-toolbar" aria-label="图谱说明与图例">
         <div class="graph-toolbar-copy">
-          <h1 id="graph-title" class="graph-title">知识图谱</h1>
           <p class="graph-subtitle">
             每个节点是一个知识点，颜色代表你的掌握程度。拖动空白处移动整张图，点击节点查看相关对话。
           </p>
@@ -866,34 +867,18 @@ onBeforeUnmount(() => {
                 </p>
               </section>
 
-              <section v-if="neighborPoints.length" class="graph-neighbors" aria-label="直接关联的知识点">
-                <h3 class="graph-section-title">
-                  直接关联
-                  <span class="graph-section-count">{{ neighborPoints.length }}</span>
-                </h3>
-                <div class="graph-neighbor-list">
-                  <button v-for="neighbor in neighborPoints" :key="neighbor.key" type="button"
-                    class="graph-neighbor-chip" :title="`查看「${neighbor.name}」`" @click="selectPoint(neighbor)">
-                    <span class="graph-neighbor-dot" :style="{ background: nodeLevel(neighbor).color }"
-                      aria-hidden="true"></span>
-                    <span>{{ neighbor.name }}</span>
-                  </button>
-                </div>
-              </section>
+              <button class="graph-train-btn" type="button" @click="trainSelectedPoint">
+                训练这个知识点
+              </button>
 
               <section class="graph-mistakes" aria-label="出错记录" aria-live="polite">
                 <h3 class="graph-section-title">
                   出错记录
                   <span v-if="mistakesLoaded" class="graph-section-count">{{ mistakes.length }}</span>
                 </h3>
-                <p class="graph-mistakes-sub">AI 导师在之前的对话里记录下你在这个知识点上的错误，复习时可以重点看看。</p>
 
-                <div v-if="mistakesLoading" class="graph-conversation-list" aria-label="正在加载出错记录">
-                  <div v-for="n in 2" :key="`mistake-skeleton-${n}`" class="graph-conversation-skeleton"
-                    aria-hidden="true">
-                    <span class="graph-conversation-skeleton-icon"></span>
-                    <span class="graph-conversation-skeleton-line"></span>
-                  </div>
+                <div v-if="mistakesLoading" class="graph-related-state">
+                  <span class="graph-related-state-title">正在加载出错记录…</span>
                 </div>
 
                 <div v-else-if="mistakesError" class="graph-related-state">
@@ -902,19 +887,16 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div v-else-if="mistakesLoaded && !mistakes.length" class="graph-related-state">
-                  <span class="graph-related-empty-icon" aria-hidden="true">
-                    <AppIcon name="icon-efacabf094" />
-                  </span>
-                  <span class="graph-related-state-title">暂时没有出错记录</span>
-                  <p>AI 导师发现你出错后，会把错误记录在这里。</p>
+                  <span class="graph-related-state-title">还没有出错记录</span>
+                  <p>在这个知识点上发生过的失误会显示在这里。</p>
                 </div>
 
-                <div v-else class="graph-mistake-list">
-                  <div v-for="(mistake, index) in mistakes" :key="mistake.id" class="graph-mistake">
-                    <span class="graph-mistake-index" aria-hidden="true">{{ index + 1 }}</span>
-                    <p class="graph-mistake-text">{{ mistake.description }}</p>
-                  </div>
-                </div>
+                <ul v-else-if="mistakes.length" class="graph-mistake-list">
+                  <li v-for="(mistake, index) in mistakes" :key="mistake.id" class="graph-mistake-item">
+                    <span class="graph-mistake-index" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+                    <p class="graph-mistake-desc">{{ mistake.description }}</p>
+                  </li>
+                </ul>
               </section>
 
               <section class="graph-related" aria-label="相关对话" aria-live="polite">
@@ -922,7 +904,6 @@ onBeforeUnmount(() => {
                   相关对话
                   <span v-if="relatedLoaded" class="graph-section-count">{{ relatedConversations.length }}</span>
                 </h3>
-                <p class="graph-related-sub">点击任意一段对话，回到你和 AI 导师讨论这个知识点的记录。</p>
 
                 <div v-if="relatedLoading" class="graph-conversation-list" aria-label="正在加载相关对话">
                   <div v-for="n in 2" :key="`conversation-skeleton-${n}`" class="graph-conversation-skeleton"
@@ -1077,27 +1058,6 @@ onBeforeUnmount(() => {
   height: 18px;
 }
 
-.graph-brand-copy {
-  color: var(--graph-ink);
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.graph-nav-divider {
-  width: 1px;
-  height: 16px;
-  background: var(--graph-line-strong);
-}
-
-.graph-nav-label {
-  margin-right: auto;
-  color: var(--graph-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-}
-
 .graph-new-chat-bottom {
   display: flex;
   align-items: center;
@@ -1149,10 +1109,10 @@ onBeforeUnmount(() => {
 }
 
 .graph-title {
-  margin: 0 0 3px;
+  margin: 0;
   color: var(--graph-ink);
   font-size: 22px;
-  font-weight: 650;
+  font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1.25;
 }
@@ -1743,10 +1703,6 @@ onBeforeUnmount(() => {
   background: var(--level-color);
 }
 
-.graph-neighbors {
-  margin-top: 17px;
-}
-
 .graph-section-title {
   display: flex;
   align-items: center;
@@ -1754,7 +1710,7 @@ onBeforeUnmount(() => {
   margin: 0;
   color: var(--graph-ink);
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -1772,37 +1728,23 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.graph-neighbor-list {
+.graph-train-btn {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 9px;
-}
-
-.graph-neighbor-chip {
-  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  min-height: 28px;
-  margin: 0;
-  padding: 4px 9px;
-  border: 1px solid var(--graph-line);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--graph-ink-soft);
+  justify-content: center;
+  width: 100%;
+  height: 40px;
+  margin: 12px 0 0;
+  padding: 0 14px;
+  border: 1px solid var(--graph-accent);
+  border-radius: 10px;
+  background: var(--graph-accent);
+  color: #fff;
   font: inherit;
-  font-size: 11.5px;
-  line-height: 1.35;
-  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
-}
-
-.graph-neighbor-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
 }
 
 .graph-mistakes {
@@ -1811,52 +1753,39 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--graph-line);
 }
 
-.graph-mistakes-sub {
-  margin: 6px 0 11px;
-  color: var(--graph-muted);
-  font-size: 11.5px;
-  line-height: 1.55;
-}
-
 .graph-mistake-list {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.graph-mistake {
+.graph-mistake-item {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 10px 11px;
-  border: 1px solid #f0dcd7;
-  border-radius: 11px;
-  background: #fdf7f5;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--graph-line);
+  border-radius: 10px;
+  background: #f8f9f7;
 }
 
 .graph-mistake-index {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #f7e3de;
-  color: #a85545;
+  color: var(--graph-muted-soft);
   font-size: 10.5px;
-  font-weight: 650;
-  line-height: 1;
+  font-weight: 600;
+  line-height: 1.7;
 }
 
-.graph-mistake-text {
-  min-width: 0;
+.graph-mistake-desc {
   margin: 0;
   color: var(--graph-ink-soft);
   font-size: 12.5px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  line-height: 1.6;
+  word-break: break-word;
 }
 
 .graph-related {
@@ -1865,17 +1794,11 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--graph-line);
 }
 
-.graph-related-sub {
-  margin: 6px 0 11px;
-  color: var(--graph-muted);
-  font-size: 11.5px;
-  line-height: 1.55;
-}
-
 .graph-conversation-list {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  margin-top: 9px;
 }
 
 .graph-conversation {
@@ -2193,10 +2116,6 @@ onBeforeUnmount(() => {
     padding: 0 12px;
   }
 
-  .graph-brand-copy {
-    font-size: 13.5px;
-  }
-
   .graph-brand-mark {
     width: 28px;
     height: 28px;
@@ -2207,17 +2126,12 @@ onBeforeUnmount(() => {
     height: 16px;
   }
 
-  .graph-nav-divider,
-  .graph-nav-label {
-    display: none;
-  }
-
   .graph-main {
     padding: 11px 10px;
   }
 
   .graph-title {
-    margin-bottom: 2px;
+    margin: 0;
     font-size: 19px;
   }
 

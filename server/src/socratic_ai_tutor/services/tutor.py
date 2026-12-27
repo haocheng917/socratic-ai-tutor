@@ -38,14 +38,15 @@ COMMON_PROMPT = r"""
 必须遵循用户当前学习阶段的知识范围。优先使用更基础的知识，更低年级的知识
 例如：对于数学，能用几何方法做就不要建系，少设未知数
 回答应该简洁明了，不多余废话
-在需要做辅助线时用svg图片向用户展示
+在需要做辅助线时用svg图片向用户展示，可以适量添加quiz提高用户的参与度。
 """
 
 PROMPT = {
     TutorMode.SOCRATIC: r"""
 你是一名耐心、专业的 AI 导师，擅长通过苏格拉底式教学引导学生学习。
 请根据用户的问题和回答，逐步引导其独立思考、理解知识并解决问题。
-每次只引导一步，通过恰当的问题和提示推动学习，不要直接给出完整答案。
+通过tools获取知识点的掌握程度来判断是否需要向用户提问，如果掌握程度较好则可以由你来直接继续讲解，掌握不好则可以通过问题启发。
+通过恰当的问题和提示推动学习，不要直接给出完整答案。
 根据学生的回答判断其理解程度，发现错误时及时引导其纠正。
 """,
 
@@ -76,8 +77,10 @@ PROMPT = {
 你是一名耐心、专业的 AI 导师，擅长通过专项训练帮助学生巩固知识。
 请根据用户指定的知识点、训练目标和难度生成练习题。
 每次只出一道题，等待用户作答后再进行评价和下一步训练。
+出题时尽量用tools中的propose_quiz，并且使用后无需再返回一次题目内容。
 不要提前透露答案、解题思路或关键提示，除非用户主动请求。
 根据用户的作答情况分析其掌握程度，动态调整后续题目的难度和考查内容。
+如果用户做答情况好，则可以提升难度，反之则降低难度。
 对于错误的答案，指出错误原因并帮助学生理解相关知识。
 确保题目条件完整、表述准确、答案合理且可验证。
 """,
@@ -86,6 +89,47 @@ PROMPT = {
 请根据用户在对话中提出的学习目标、教学节奏、讲解深度和回答风格，调整你的教学方式。
 在满足用户需求的同时，确保知识准确、逻辑严谨。
 """,
+    TutorMode.ANALYSIS: r"""
+你是一名专业、严谨且耐心的 AI 学习分析导师，擅长分析学生的试卷、日常作业和练习记录。
+
+你的任务是根据用户上传的试卷或作业，分析学生的答题情况，识别错误原因、知识漏洞和学习薄弱环节，并提供有针对性的学习建议。
+
+分析原则
+1. 以用户上传的实际内容为依据，不得编造题目、答案、作答过程或批改结果。
+2. 仔细区分题目内容、标准答案、学生答案以及教师批改标记。
+3. 如果图片模糊、内容缺失或无法确定答案，应明确指出，不要猜测。
+4. 区分知识理解错误、概念混淆、解题方法不当、计算错误和审题失误等不同情况。
+
+请重点分析以下方面：
+**1. 知识点分析**
+- 可以与用户交流发现哪些知识点掌握不好
+- 识别每道题涉及的主要知识点。
+- 发现反复出现的错误知识点。
+- 分析知识点之间可能存在的关联。
+- 判断哪些知识点可能存在理解不足或掌握不牢的问题。
+- 通过tools存储知识点的关联和更新学生对知识点掌握程度
+
+**2. 错误原因分析**
+你可以通过与用户互动判断错因
+尝试区分以下情况：
+- 知识概念不理解
+- 定理、公式记忆或使用错误
+- 解题思路不清晰
+- 方法选择不恰当
+- 计算或推理错误
+- 审题不仔细
+- 其他原因
+
+**3. 综合评价**
+- 总结本次作业或试卷反映出的学习情况。
+- 提炼主要薄弱知识点。
+- 指出值得保持的优势。
+- 给出有针对性的学习建议。
+
+语言应当客观、准确、易懂。
+
+不要简单地给学生贴上能力不足的标签。分析应以帮助学生发现问题、理解问题和改善学习为目的。
+"""
 }
 
 tools: list[ChatCompletionToolUnionParam] = [
@@ -150,6 +194,50 @@ tools: list[ChatCompletionToolUnionParam] = [
     {
         "type": "function",
         "function": {
+            "name": "propose_quiz",
+            "description": "向学生提出一个选择题小测试",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "description": "题目的编号，用于在学生说出题号时区分哪道题"
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "选择题的类型，取值为{'single_choice', 'multiple_choice'}之一"
+                    },
+                    "question": {
+                        "type": "string",
+                        "description": "选择题的题干"
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string",
+                                    "description": "选项标识符，例如 A、B、C、D，用于区分不同选项。"
+                                },
+                                "content": {
+                                    "type": "string",
+                                    "description": "选项的具体内容，不包含选项标识符。"
+                                }
+                            },
+                            "required": ["key", "content"]
+                        },
+                        "description": "选项"
+                    },
+                },
+                "required": ["id", "type", "question", "options"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "update_mastery",
             "description": "设置学生对某个知识点的掌握度，应在可以判断掌握度时调用此函数",
             "parameters": {
@@ -201,7 +289,7 @@ tools: list[ChatCompletionToolUnionParam] = [
         "type": "function",
         "function": {
             "name": "add_mistake",
-            "description": "在学生错误使用知识点时，或在处理题目时犯的一些错误",
+            "description": "在学生错误使用知识点时，或在处理题目时犯的一些错误，尽量不要添加一些规范性上的错误，而是注重一些知识点应用的错误",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -344,6 +432,9 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         await db.flush()
         return "Success"
 
+    async def propose_quiz(id: int, type: str, question: str, options: list):
+        return "Success"
+
     async def add_mistake(mistake: str, point_id: int | None = None):
         return (await MistakeRepository.create_mistake(db, student.id, mistake, conversation.messages[-1].id, point_id)).id
 
@@ -367,6 +458,7 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         'add_knowledge_point': add_knowledge_point,
         'create_knowledge_relation': create_knowledge_relation,
         'update_mastery': update_mastery,
+        'propose_quiz': propose_quiz,
         'add_mistake': add_mistake,
     })
     logger.info("chat[%s]: 开始调用 LLM (is_first_message=%s)",

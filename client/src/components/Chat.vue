@@ -6,6 +6,7 @@ import { useStudentStore } from '../stores/student'
 import { fetchApi, readError, toErrorMessage } from '../utils/http'
 import { compressImage } from '../utils/image'
 import { streamChat } from '../utils/chatStream'
+import { buildQuizAnswerMessage, normalizeEventMessage } from '../utils/chatEvents'
 import {
   base64ToBytes,
   mergeChunksToObjectUrl,
@@ -13,13 +14,19 @@ import {
   TtsAudioPlayer,
 } from '../utils/ttsAudio'
 import ErrorNotice from './ErrorNotice.vue'
+import QuizCard from './QuizCard.vue'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const chat = useChatStore()
 const student = useStudentStore()
 
-const props = defineProps(['token'])
+const props = defineProps({
+  token: { type: String, default: '' },
+  initialTutorMode: { type: String, default: '' },
+  initialMessage: { type: String, default: '' },
+})
+const emit = defineEmits(['initialMessageConsumed'])
 const appConversations = defineModel()
 
 const isSending = ref(false)
@@ -53,6 +60,7 @@ const tutorModes = [
   { value: 'learning', label: '学习知识点', hint: '系统讲解一个知识点的定义、原理和用法。' },
   { value: 'training', label: '专项训练', hint: '围绕知识点出题，你作答后我再讲解和继续出题。' },
   { value: 'correction', label: '题目批改', hint: '上传作业或解题过程，我帮你找出错误并讲解。' },
+  { value: 'analysis', label: '作业分析', hint: '上传作业或整张试卷，我帮你分析错题、知识漏洞和学习建议。' },
   { value: 'custom', label: '自由教学', hint: '由你来定：写下希望的教学节奏、讲解深度和回答风格。' },
 ]
 const tutorMode = ref('socratic')
@@ -65,6 +73,7 @@ const GUIDE_STEPS = {
   learning: ['拍照或上传知识点（也可以直接打字）', '我系统讲解知识点', '你随时追问细节'],
   training: ['拍照或上传题目（也可以直接打字）', '我出题让你练习', '你作答后我继续出题'],
   correction: ['拍照或上传作业（也可以直接打字）', '我批改并指出问题', '你订正后我再检查'],
+  analysis: ['拍照或上传作业（或整张试卷）', '我逐题分析并找出知识漏洞', '你追问或按建议继续练习'],
   custom: ['写下你希望我怎样教你', '我按你的要求讲解', '随时补充或调整要求'],
 }
 const guideSteps = computed(() => GUIDE_STEPS[tutorMode.value] || GUIDE_STEPS.socratic)
@@ -158,10 +167,36 @@ function toggleAutoRead() {
   if (!autoRead.value) stopAudio()
 }
 
+let initialMessageHandled = false
+
+// 从知识图谱的“训练这个知识点”进入时，自动选择训练模式并发送首条消息
+function applyInitialPrompt() {
+  if (initialMessageHandled) return
+  initialMessageHandled = true
+
+  if (props.initialTutorMode) {
+    tutorMode.value = props.initialTutorMode
+  }
+
+  const message = typeof props.initialMessage === 'string' ? props.initialMessage.trim() : ''
+  if (!message) {
+    emit('initialMessageConsumed')
+    return
+  }
+
+  inputMessage.value = message
+  nextTick(() => {
+    resizeInput()
+    emit('initialMessageConsumed')
+    onSend()
+  })
+}
+
 onMounted(() => {
   // 页面第一次触摸/点击时就解锁，这样图片上传后自动朗读也能正常出声
   window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true })
   window.addEventListener('click', unlockAudio, { once: true })
+  applyInitialPrompt()
 })
 
 onBeforeUnmount(() => {
@@ -182,12 +217,9 @@ function toDisplayMessages(messages) {
   for (const message of messages) {
     if (message.role === 'user' || message.role === 'assistant') {
       result.push(message)
-    } else if (
-      message.role === 'tool'
-      && typeof message.event === 'string'
-      && message.event
-    ) {
-      result.push({ role: 'event', content: message.event })
+    } else if (message.role === 'tool') {
+      const eventMessage = normalizeEventMessage(message.event)
+      if (eventMessage) result.push(eventMessage)
     }
   }
   return result
@@ -405,10 +437,12 @@ async function requestChat(conversationId, content) {
       onTitle(nextTitle) {
         updateConversationTitle(conversationId, nextTitle)
       },
-      onEvent(eventText) {
+      onEvent(event) {
         if (chat.currentConversationId !== conversationId) return
+        const eventMessage = normalizeEventMessage(event)
+        if (!eventMessage) return
         flushStreamText()
-        chat.messages.push({ role: 'event', content: eventText })
+        chat.messages.push(eventMessage)
       },
       onAudioStart(meta) {
         if (meta.format) audioMeta.format = meta.format
@@ -550,11 +584,12 @@ async function startConversation() {
   return data.id
 }
 
-async function onSend() {
+async function onSend(presetText) {
   if (isBusy.value) return
 
-  const userText = inputMessage.value.trim()
-  const image = attachedImage.value
+  const isPresetText = typeof presetText === 'string'
+  const userText = isPresetText ? presetText.trim() : inputMessage.value.trim()
+  const image = isPresetText ? null : attachedImage.value
   if (!userText && !image) return
   if (!student.currentStudentId) {
     sendError.value = '请先完善学生信息后再发送消息'
@@ -572,11 +607,13 @@ async function onSend() {
   let requestStarted = false
 
   // 立即清空输入区，失败时再恢复，操作手感与常见 AI 对话一致
-  inputMessage.value = ''
-  attachedImage.value = null
-  nextTick(() => {
-    resizeInput()
-  })
+  if (!isPresetText) {
+    inputMessage.value = ''
+    attachedImage.value = null
+    nextTick(() => {
+      resizeInput()
+    })
+  }
 
   isSending.value = true
   try {
@@ -607,7 +644,7 @@ async function onSend() {
       error,
       isNewConversation ? '创建对话失败，请重试' : '发送失败，请稍后重试',
     )
-    if (isNewConversation && !conversationId) {
+    if (isNewConversation && !conversationId && !isPresetText) {
       // 会话还没建起来：把文字和图片还给用户，方便直接重试
       if (!inputMessage.value) inputMessage.value = userText
       if (!attachedImage.value) attachedImage.value = image
@@ -622,6 +659,11 @@ async function onSend() {
       isSending.value = false
     }
   }
+}
+
+function onQuizSubmit({ id, answer }) {
+  if (isBusy.value || !answer) return
+  onSend(buildQuizAnswerMessage(id, answer))
 }
 
 function onEnter(event) {
@@ -645,7 +687,11 @@ function onEnter(event) {
           <button class="retry-btn history-retry" type="button" @click="loadMessage">再试一次</button>
         </div>
         <template v-for="(msg, index) in chat.messages" :key="index">
-          <div v-if="msg.role === 'event'" class="event-notice" role="status">
+          <div v-if="msg.role === 'quiz'" class="message left">
+            <div class="avatar" aria-hidden="true">问</div>
+            <QuizCard :quiz="msg.quiz" :disabled="isBusy" @submit="onQuizSubmit" />
+          </div>
+          <div v-else-if="msg.role === 'event'" class="event-notice" role="status">
             <span class="event-dot" aria-hidden="true"></span>
             <span>{{ msg.content }}</span>
           </div>
@@ -809,7 +855,7 @@ function onEnter(event) {
           aria-label="输入消息" :disabled="isLoadingHistory" @input="resizeInput"
           @keydown.enter.exact="onEnter"></textarea>
         <button class="chat-send" type="button" aria-label="发送消息"
-          :disabled="!canSend" @click="onSend">
+          :disabled="!canSend" @click="onSend()">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
             stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 19V5" />

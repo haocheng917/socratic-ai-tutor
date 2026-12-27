@@ -197,8 +197,10 @@ export function layoutGraph(points, edges, options = {}) {
 
   const centerX = GRAPH_WIDTH / 2
   const centerY = GRAPH_HEIGHT / 2
-  const marginX = 88
-  const marginY = 76
+  // 节点较少时向画布中心收拢，避免稀疏图被撑得太开；节点很多时再逐步放开边界
+  const marginScale = clamp(1 - (count - 12) / 48, 0, 1)
+  const marginX = 86 + 58 * marginScale
+  const marginY = 74 + 46 * marginScale
 
   if (count === 1) {
     points[0].x = centerX
@@ -213,10 +215,28 @@ export function layoutGraph(points, edges, options = {}) {
     .map((edge) => ({ a: pointIndex.get(edge.source), b: pointIndex.get(edge.target) }))
     .filter((edge) => edge.a !== undefined && edge.b !== undefined)
 
-  const ideal = clamp(Math.sqrt((GRAPH_WIDTH * GRAPH_HEIGHT) / count) * 0.82, 68, 168)
-  const minGap = 82
+  // 找出连通分量：没有边相连的小团块之间只保留很弱的斥力，
+  // 让它们靠拢在一起，而不是被推到画布两端
+  const parent = Array.from({ length: count }, (_, index) => index)
+  const find = (x) => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]]
+      x = parent[x]
+    }
+    return x
+  }
+  validEdges.forEach(({ a, b }) => {
+    const rootA = find(a)
+    const rootB = find(b)
+    if (rootA !== rootB) parent[rootB] = rootA
+  })
+  const componentOf = Array.from({ length: count }, (_, index) => find(index))
+  const crossComponentRepulsion = 0.1
+
+  const ideal = clamp(Math.sqrt((GRAPH_WIDTH * GRAPH_HEIGHT) / count) * 0.48, 48, 100)
+  const minGap = 72
   const iterations = count > 90 ? 180 : 280
-  let temperature = Math.min(GRAPH_WIDTH, GRAPH_HEIGHT) * 0.16
+  let temperature = Math.min(GRAPH_WIDTH, GRAPH_HEIGHT) * 0.13
 
   const dx = new Float64Array(count)
   const dy = new Float64Array(count)
@@ -240,6 +260,7 @@ export function layoutGraph(points, edges, options = {}) {
         }
 
         let force = (ideal * ideal) / distance
+        if (componentOf[i] !== componentOf[j]) force *= crossComponentRepulsion
         // 靠得过近时额外排斥，让节点圆和标签不至于叠在一起
         if (distance < minGap) force += (minGap - distance) * ideal * 0.08
 
@@ -274,8 +295,8 @@ export function layoutGraph(points, edges, options = {}) {
 
     // 很弱的向心力，防止孤立节点和小连通分量漂到画布边缘
     for (let i = 0; i < count; i += 1) {
-      dx[i] += (centerX - points[i].x) * 0.035
-      dy[i] += (centerY - points[i].y) * 0.035
+      dx[i] += (centerX - points[i].x) * 0.08
+      dy[i] += (centerY - points[i].y) * 0.08
     }
 
     for (let i = 0; i < count; i += 1) {

@@ -215,13 +215,20 @@ class LLM:
                         and isinstance(arguments, dict)
                         and arguments.get("point_name")
                     ):
-                        event = f"添加知识点{arguments['point_name']}"
-                    if (
-                        tool_name == 'add_mistake'
-                        and isinstance(arguments, dict)
-                        and arguments.get("mistake")
-                    ):
-                        event = f"出现失误{arguments['mistake']}"
+                        event = {
+                            'type': 'add_knowledge_point',
+                            'data': arguments
+                        }
+                    if (tool_name == 'add_mistake'):
+                        event = {
+                            'type': 'add_mistake',
+                            'data': arguments
+                        }
+                    if (tool_name == 'propose_quiz'):
+                        event = {
+                            'type': 'propose_quiz',
+                            'data': arguments
+                        }
                     if event:
                         yield {
                             "type": "event",

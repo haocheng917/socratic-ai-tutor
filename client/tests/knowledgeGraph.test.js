@@ -123,7 +123,8 @@ test('力导向布局是确定性的，节点位于画布内且不会重叠', ()
         first.points[i].x - first.points[j].x,
         first.points[i].y - first.points[j].y,
       )
-      assert.ok(distance >= 80, `节点 ${first.points[i].name} 与 ${first.points[j].name} 距离过近：${distance}`)
+      // 节点最大直径 66，这里保证圆之间至少留出一点空隙
+      assert.ok(distance >= 70, `节点 ${first.points[i].name} 与 ${first.points[j].name} 距离过近：${distance}`)
     }
   }
 })
@@ -166,4 +167,38 @@ test('节点半径随关联数量增加但不超过上限', () => {
   assert.ok(nodeRadius(3) > nodeRadius(1))
   assert.equal(nodeRadius(100), 33)
   assert.equal(nodeRadius('bad'), 25)
+})
+
+test('不连通的小团块会靠拢在一起，而不是被推到画布两端', () => {
+  const { points, edges } = normalizeGraph({
+    points: [
+      { id: 1, name: '牛顿第一定律', mastery: 0.45 },
+      { id: 2, name: '摩擦力', mastery: 0.25 },
+      { id: 3, name: '压强', mastery: 0.6 },
+      { id: 4, name: '浮力', mastery: 0.8 },
+      { id: 5, name: '简单机械', mastery: null },
+      { id: 6, name: '电路基础', mastery: 0.1 },
+    ],
+    relations: [
+      { point_a_id: 1, point_b_id: 2 },
+      { point_a_id: 2, point_b_id: 3 },
+      { point_a_id: 3, point_b_id: 4 },
+      { point_a_id: 5, point_b_id: 6 },
+    ],
+  })
+
+  layoutGraph(points, edges)
+
+  let maxDistance = 0
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      maxDistance = Math.max(
+        maxDistance,
+        Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y),
+      )
+    }
+  }
+
+  // 调整前两个团块会被推到画布对角（最远约 787），这里要求明显收拢
+  assert.ok(maxDistance < 600, `不连通团块距离过远：${maxDistance}`)
 })
