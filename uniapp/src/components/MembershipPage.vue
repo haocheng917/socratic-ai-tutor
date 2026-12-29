@@ -1,16 +1,20 @@
 <!--
   会员中心页
-  - 套餐：全部来自 GET /membership/plans（含 free）
-  - 仅 UI 与套餐加载，不含下单/支付逻辑
+  - 会员套餐：GET /membership/plans
+  - 积分套餐：GET /orders/credit-packages
+  - 下单：POST /orders/membership、POST /orders/credits
   - 点击「返回」会向父组件派发 close 事件：<MembershipPage @close="..." />
 -->
 
 <script setup>
 import AppIcon from './AppIcon.vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ErrorNotice from './ErrorNotice.vue'
 import { fetchApi, readError, toErrorMessage } from '../utils/http.js'
 
+const props = defineProps({
+  token: { type: String, default: '' },
+})
 defineEmits(['close'])
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
@@ -18,12 +22,19 @@ const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 const plans = ref([])
 const isLoading = ref(true)
 const loadError = ref('')
+const packages = ref([])
+const isPackagesLoading = ref(true)
+const packagesError = ref('')
+const user = ref(null)
+const actionMessage = ref('')
+const actionError = ref('')
+const pendingAction = ref('')
 
 /* 套餐展示文案：code 与后端 MEMBERSHIP_PLANS 对应 */
 const PLAN_META = {
   free: {
-    name: '轻享版',
-    desc: '偶尔来问，够用就好',
+    name: '免费用户',
+    desc: '尚未开通会员',
     tone: 'sage',
     cta: '免费开始',
     recommended: false,
@@ -53,6 +64,12 @@ function formatPrice(value) {
   return yuan.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
 }
 
+function formatCredits(value) {
+  const credits = Number(value)
+  if (!Number.isFinite(credits)) return '--'
+  return String(credits).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
 function formatPeriod(days) {
   const n = Number(days)
   if (!Number.isFinite(n) || n <= 0) return '/ 永久'
@@ -60,6 +77,22 @@ function formatPeriod(days) {
   if (n === 365) return '/ 年'
   return `/ ${n} 天`
 }
+
+const membershipLabel = computed(() => {
+  const plan = user.value?.effective_membership || 'free'
+  return PLAN_META[plan]?.name || plan
+})
+
+const membershipExpireText = computed(() => {
+  const expireAt = user.value?.membership_expire_at
+  if (!expireAt || user.value?.effective_membership === 'free') return ''
+
+  const date = new Date(expireAt)
+  if (Number.isNaN(date.getTime())) return ''
+
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} 到期`
+})
 
 function normalizePlan(plan, index) {
   const code = plan?.code || `plan-${index}`
@@ -91,6 +124,18 @@ function normalizePlans(data) {
     .map(normalizePlan)
 }
 
+function normalizePackages(data) {
+  const list = Array.isArray(data) ? data : Array.isArray(data?.packages) ? data.packages : []
+  return list
+    .filter((item) => item && Number(item.credits) > 0)
+    .sort((a, b) => Number(a.price) - Number(b.price))
+    .map((item, index) => ({
+      key: `${item.credits}-${index}`,
+      credits: Number(item.credits),
+      price: Number(item.price) || 0,
+    }))
+}
+
 async function getPlans() {
   isLoading.value = true
   loadError.value = ''
@@ -112,7 +157,93 @@ async function getPlans() {
   }
 }
 
-onMounted(getPlans)
+async function getPackages() {
+  isPackagesLoading.value = true
+  packagesError.value = ''
+
+  try {
+    const res = await fetchApi(`${baseUrl}/orders/credit-packages`, {
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '加载积分套餐失败'))
+    }
+    packages.value = normalizePackages(await res.json())
+  } catch (error) {
+    console.error(error)
+    packages.value = []
+    packagesError.value = toErrorMessage(error, '加载积分套餐失败')
+  } finally {
+    isPackagesLoading.value = false
+  }
+}
+
+async function loadUser() {
+  if (!props.token) return
+
+  try {
+    const res = await fetchApi(`${baseUrl}/auth/me`, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${props.token}`,
+      },
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '加载账户信息失败'))
+    }
+    user.value = await res.json()
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+function buyPlan(plan) {
+  return submitOrder('membership', { plan: plan.code }, `plan-${plan.code}`)
+}
+
+function buyPackage(item) {
+  return submitOrder('credits', { credits: item.credits }, `credits-${item.credits}`)
+}
+
+async function submitOrder(kind, payload, key) {
+  if (!props.token) {
+    actionError.value = '请先登录后再操作'
+    return
+  }
+
+  pendingAction.value = key
+  actionMessage.value = ''
+  actionError.value = ''
+
+  try {
+    const path = kind === 'membership' ? '/orders/membership' : '/orders/credits'
+    const res = await fetchApi(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${props.token}`,
+      },
+      body: JSON.stringify(payload),
+    })
+    if (!res.ok) {
+      throw new Error(await readError(res, '创建订单失败'))
+    }
+    const data = await res.json()
+    actionMessage.value = `订单 #${data.id} 已创建，请完成支付，支付成功后权益将自动发放。`
+  } catch (error) {
+    console.error(error)
+    actionError.value = toErrorMessage(error, '创建订单失败')
+  } finally {
+    pendingAction.value = ''
+  }
+}
+
+onMounted(() => {
+  getPlans()
+  getPackages()
+  loadUser()
+})
 </script>
 
 <template>
@@ -137,7 +268,22 @@ onMounted(getPlans)
     <main class="membership-main">
       <section class="membership-hero" aria-labelledby="membership-title">
         <h1 id="membership-title" class="membership-title">升级成启问会员</h1>
+        <div v-if="user" class="membership-status">
+          <span class="membership-status-plan">{{ membershipLabel }}</span>
+          <span v-if="membershipExpireText" class="membership-status-expire">{{ membershipExpireText }}</span>
+          <span class="membership-status-credits">
+            积分余额
+            <strong class="membership-status-credits-value">{{ formatCredits(user.credits) }}</strong>
+          </span>
+        </div>
       </section>
+
+      <div v-if="actionMessage" class="membership-action is-success" role="status">
+        {{ actionMessage }}
+      </div>
+      <div v-if="actionError" class="membership-action is-error" role="alert">
+        {{ actionError }}
+      </div>
 
       <section class="membership-plans" aria-label="会员方案" :aria-busy="isLoading">
         <template v-if="isLoading">
@@ -180,11 +326,51 @@ onMounted(getPlans)
               <li v-for="feature in plan.features" :key="feature">{{ feature }}</li>
             </ul>
 
-            <button class="plan-btn" :class="{ 'plan-btn--primary': plan.recommended }" type="button">
-              {{ plan.cta }}
+            <button class="plan-btn" :class="{ 'plan-btn--primary': plan.recommended }" type="button"
+              :disabled="Boolean(pendingAction)" @click="buyPlan(plan)">
+              {{ pendingAction === `plan-${plan.code}` ? '正在创建订单…' : plan.cta }}
             </button>
           </article>
         </template>
+      </section>
+
+      <section class="membership-credits-section" aria-labelledby="membership-credits-title">
+        <header class="credit-head">
+          <h2 id="membership-credits-title" class="credit-title">积分充值</h2>
+          <p class="credit-desc">按需充值，积分永久有效；每次对话按实际用量扣除。</p>
+        </header>
+
+        <div class="membership-packages" aria-label="积分套餐" :aria-busy="isPackagesLoading">
+          <template v-if="isPackagesLoading">
+            <div v-for="n in 4" :key="`package-skeleton-${n}`" class="credit-package credit-package--skeleton"
+              aria-hidden="true">
+              <span class="skeleton-line skeleton-line--price"></span>
+              <span class="skeleton-line skeleton-line--desc"></span>
+              <span class="skeleton-line skeleton-line--button"></span>
+            </div>
+          </template>
+
+          <div v-else-if="packagesError" class="membership-plans-state">
+            <ErrorNotice title="没能加载积分套餐" :message="packagesError" :dismissible="false" />
+            <button class="membership-state-retry" type="button" @click="getPackages">再试一次</button>
+          </div>
+
+          <template v-else>
+            <article v-for="item in packages" :key="item.key" class="credit-package">
+              <p class="credit-package-amount">
+                <strong class="credit-package-credits">{{ formatCredits(item.credits) }}</strong>
+                <span>积分</span>
+              </p>
+              <p class="credit-package-price">
+                <span class="credit-package-currency">¥</span>{{ formatPrice(item.price) }}
+              </p>
+              <button class="plan-btn" type="button" :disabled="Boolean(pendingAction)"
+                @click="buyPackage(item)">
+                {{ pendingAction === `credits-${item.credits}` ? '正在创建订单…' : '立即购买' }}
+              </button>
+            </article>
+          </template>
+        </div>
       </section>
 
       <p class="membership-footnote">
@@ -486,11 +672,72 @@ onMounted(getPlans)
   text-wrap: balance;
 }
 
-/* ---------- 三档方案 ---------- */
+/* ---------- 账户状态与操作提示 ---------- */
+
+.membership-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.membership-status > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--membership-line);
+  border-radius: 999px;
+  background: #fbfcfa;
+  color: var(--membership-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.membership-status-plan {
+  border-color: #d3e4da;
+  background: var(--membership-accent-soft);
+  color: var(--membership-accent-strong);
+  font-weight: 600;
+}
+
+.membership-status-credits-value {
+  color: var(--membership-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.membership-action {
+  width: min(100%, 760px);
+  margin: 0 auto 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.membership-action.is-success {
+  border: 1px solid #cfe3d8;
+  background: #edf5f0;
+  color: var(--membership-accent-strong);
+}
+
+.membership-action.is-error {
+  border: 1px solid #efd5d2;
+  background: #fbf0ef;
+  color: #8c342c;
+}
+
+/* ---------- 会员方案 ---------- */
 
 .membership-plans {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  max-width: 760px;
+  margin: 0 auto;
   gap: clamp(12px, 1.6vw, 18px);
   align-items: stretch;
 }
@@ -788,6 +1035,17 @@ onMounted(getPlans)
   color: var(--plan-accent);
 }
 
+.plan-btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.plan-btn:disabled:hover {
+  border-color: var(--membership-line-strong);
+  background: #fff;
+  color: var(--membership-ink);
+}
+
 .membership-plan--pro .plan-btn--primary {
   border-color: #bcd6c8;
   background: #dcebe2;
@@ -798,6 +1056,122 @@ onMounted(getPlans)
   border-color: var(--membership-accent);
   background: #cfe3d8;
   color: #1d4536;
+}
+
+/* ---------- 积分充值 ---------- */
+
+.membership-credits-section {
+  margin-top: clamp(30px, 4vw, 44px);
+}
+
+.credit-head {
+  max-width: 760px;
+  margin: 0 auto clamp(14px, 2vw, 20px);
+  text-align: center;
+}
+
+.credit-title {
+  margin: 0 0 6px;
+  color: var(--membership-ink);
+  font-size: clamp(20px, 2vw, 24px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.credit-desc {
+  margin: 0;
+  color: var(--membership-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.membership-packages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.4vw, 16px);
+}
+
+.credit-package {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 16px;
+  border: 1px solid var(--membership-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fbfcfa 0%, #fff 55%);
+  box-shadow: 0 1px 2px rgba(35, 40, 36, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.credit-package:hover {
+  transform: translateY(-2px);
+  border-color: var(--membership-line-strong);
+  box-shadow: 0 22px 42px -34px rgba(31, 36, 33, 0.32);
+}
+
+.credit-package-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  color: var(--membership-ink);
+  line-height: 1.15;
+}
+
+.credit-package-credits {
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+
+.credit-package-amount span {
+  color: var(--membership-muted);
+  font-size: 12px;
+}
+
+.credit-package-price {
+  margin: 0 0 6px;
+  color: var(--membership-ink-soft);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.credit-package-currency {
+  margin-right: 1px;
+  font-size: 13px;
+}
+
+.credit-package .plan-btn {
+  margin-top: auto;
+}
+
+.credit-package--skeleton {
+  align-items: stretch;
+  gap: 12px;
+  min-height: 152px;
+  pointer-events: none;
+}
+
+.credit-package--skeleton:hover {
+  transform: none;
+  border-color: var(--membership-line);
+  box-shadow: 0 1px 2px rgba(35, 40, 36, 0.04);
+}
+
+.credit-package--skeleton .skeleton-line--price {
+  width: 58%;
+  height: 26px;
+  margin: 0;
+}
+
+.credit-package--skeleton .skeleton-line--desc {
+  width: 42%;
+}
+
+.credit-package--skeleton .skeleton-line--button {
+  margin-top: auto;
 }
 
 /* ---------- 页脚说明 ---------- */
@@ -843,6 +1217,12 @@ onMounted(getPlans)
     max-width: 500px;
     margin: 0 auto;
     gap: 12px;
+  }
+
+  .membership-packages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 500px;
+    margin: 0 auto;
   }
 
   .membership-plan {
@@ -925,6 +1305,23 @@ onMounted(getPlans)
 
   .membership-plans {
     gap: 10px;
+  }
+
+  .membership-packages {
+    gap: 10px;
+  }
+
+  .credit-package {
+    padding: 14px 12px;
+    border-radius: 12px;
+  }
+
+  .credit-package-credits {
+    font-size: 22px;
+  }
+
+  .credit-package-price {
+    font-size: 16px;
   }
 
   .membership-plan {
@@ -1018,7 +1415,7 @@ onMounted(getPlans)
   用法（父组件中）：
   import MembershipPage from './components/MembershipPage.vue'
 
-  <MembershipPage v-if="showMembership" @close="showMembership = false" />
+  <MembershipPage v-if="showMembership" :token="token" @close="showMembership = false" />
 
   建议放在 App.vue 根层级，用 v-if 整页切换；membership-page 自带 100dvh 与滚动。
 -->

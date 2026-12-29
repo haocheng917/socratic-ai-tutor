@@ -1,51 +1,31 @@
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from socratic_ai_tutor.models import Order, User
+from socratic_ai_tutor.models import CreditTransactionType, Order, User
+from socratic_ai_tutor.repository.credit_transaction import CreditTransactionRepository
 from socratic_ai_tutor.repository.order import OrderRepository
-from socratic_ai_tutor.utils.time import get_next_reset_time
 
 MEMBERSHIP_PLANS = {
-    'free': {
-        'name': 'Free',
-        'price': 0,
-        'duration_days': None,
-        "conversation_limit": 3,
-        "conversation_limit_type": "lifetime",
-        "conversation_token_limit": 80,
-        'describe': [
-            '仅 3 次对话',
-            '单对话长度有限'
-        ]
-    },
     'plus': {
         'name': 'Plus',
         'price': 2400,
         'duration_days': 30,
-        "conversation_limit": 10,
-        "conversation_limit_type": "daily",
-        "conversation_token_limit": 10000,
+        'daily_credits': 1000,
         'describe': [
-            '每日 10 次对话',
-            '解锁出错记录功能',
-            '单对话长度 10000 Token'
+            '每日领取 1000 积分',
+            '积分价值相当于充值 8 折',
         ]
     },
     'pro': {
         'name': 'Pro',
         'price': 4800,
         'duration_days': 30,
-        "conversation_limit": 20,
-        "conversation_limit_type": "daily",
-        "conversation_token_limit": 1000000,
+        'daily_credits': 2400,
         'describe': [
-            '每日 20 次对话',
-            '解锁出错记录功能',
-            '单对话长度 1000000 Token',
-            '升级时，当前会员剩余时间将按照原套餐与新套餐的价格比例折算，并计入新会员有效期。'
+            '每日领取 2400 积分',
+            '积分价值相当于充值 6.7 折',
         ]
     },
 }
@@ -54,17 +34,6 @@ MEMBERSHIP_PLANS = {
 def list_membership_plans() -> list[dict]:
     """将 MEMBERSHIP_PLANS 展开为带 code 的列表，供接口返回。"""
     return [{'code': code, **plan} for code, plan in MEMBERSHIP_PLANS.items()]
-
-
-async def create_membership_order(user: User, plan_code: str, db: AsyncSession):
-    plan = MEMBERSHIP_PLANS.get(plan_code)
-
-    if plan is None:
-        raise HTTPException(status_code=404, detail='套餐不存在')
-
-    order_id = await OrderRepository.create_order(db, plan_code, plan, user.id)
-    await db.commit()
-    return order_id
 
 
 async def get_membership_orders(user: User, db: AsyncSession):
@@ -79,23 +48,7 @@ async def get_order(id: int, db: AsyncSession, user: User):
     return order
 
 
-def convert_membership_time(
-    remaining: timedelta,
-    old_price: int,
-    old_duration: int,
-    new_price: int,
-    new_duration: int
-) -> timedelta:
-
-    old_daily_price = Decimal(old_price) / old_duration
-    new_daily_price = Decimal(new_price) / new_duration
-
-    ratio = old_daily_price / new_daily_price
-
-    return remaining * float(ratio)
-
-
-async def activate_membership(user: User, order: Order):
+async def activate(user: User, order: Order, db: AsyncSession):
     now = datetime.now(UTC)
     plan_code = order.plan_code
     plan = MEMBERSHIP_PLANS.get(plan_code)
@@ -119,18 +72,25 @@ async def activate_membership(user: User, order: Order):
         if old_plan is None or not old_plan['duration_days']:
             raise HTTPException(500, '当前会员套餐配置异常')
 
-        remaining = user.membership_expire_at - now
-        user.membership_expire_at = (
-            now
-            + timedelta(days=new_duration_days)
-            + convert_membership_time(
-                remaining,
-                old_plan['price'],
-                old_plan['duration_days'],
-                plan['price'],
-                new_duration_days
-            )
-        )
+        if user.membership_plan == plan_code:
+            user.membership_expire_at += timedelta(days=new_duration_days)
+        else:
+            # 升级时补发本周期内尚未领取的每日积分
+            reset_base = user.daily_reset_at or now
+            upgrade_bonus = max(
+                0,
+                (user.membership_expire_at.date() - reset_base.date()).days - 1,
+            ) * old_plan['daily_credits']
+            if upgrade_bonus > 0:
+                user.credits += upgrade_bonus
+                await CreditTransactionRepository.create(
+                    db,
+                    user_id=user.id,
+                    amount=upgrade_bonus,
+                    type=CreditTransactionType.MEMBERSHIP_UPGRADE,
+                    description=f"升级会员补发未领取每日积分（{old_plan['name']} → {plan['name']}）",
+                )
+            user.membership_expire_at = now + timedelta(days=new_duration_days)
 
     user.membership_plan = plan_code
     order.status = 'completed'
@@ -147,44 +107,3 @@ def get_effective_membership(user: User) -> str:
         return "free"
 
     return user.membership_plan
-
-
-def get_conversation_limit(user: User):
-    plan_code = get_effective_membership(user)
-    plan = MEMBERSHIP_PLANS[plan_code]
-
-    return plan["conversation_limit"], plan["conversation_limit_type"]
-
-
-def get_conversation_token_limit(user: User) -> int:
-    plan_code = get_effective_membership(user)
-    return int(MEMBERSHIP_PLANS[plan_code]["conversation_token_limit"])
-
-
-def get_conversation_quota(user: User) -> dict:
-    """返回当前套餐的对话额度使用情况，供用户信息接口展示。"""
-    plan_code = get_effective_membership(user)
-    plan = MEMBERSHIP_PLANS[plan_code]
-    limit = int(plan["conversation_limit"])
-    limit_type = plan["conversation_limit_type"]
-    now = datetime.now(UTC)
-
-    if limit_type == "daily":
-        # 与 check_conversation_quota 保持一致：跨过重置时间后已用次数视为 0
-        if user.daily_reset_at is None or now >= user.daily_reset_at:
-            used = 0
-            reset_at = get_next_reset_time(now)
-        else:
-            used = user.daily_conversations
-            reset_at = user.daily_reset_at
-    else:
-        used = user.lifetime_conversations
-        reset_at = None
-
-    return {
-        "used": used,
-        "limit": limit,
-        "remaining": max(limit - used, 0),
-        "limit_type": limit_type,
-        "reset_at": reset_at,
-    }

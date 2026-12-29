@@ -6,7 +6,8 @@ from socratic_ai_tutor.core.security import (
     get_password_hash,
     verify_password,
 )
-from socratic_ai_tutor.models import User
+from socratic_ai_tutor.models import CreditTransactionType, User
+from socratic_ai_tutor.repository.credit_transaction import CreditTransactionRepository
 from socratic_ai_tutor.repository.user import UserRepository
 from socratic_ai_tutor.services import aliyun_sms
 
@@ -37,6 +38,13 @@ async def login_or_register_by_phone(phone_number: str, verify_code: str, db: As
     user = await UserRepository.get_user_by_phone_number(db, phone_number)
     if user is None:
         user = await UserRepository.create_user(db, phone_number=phone_number)
+        await CreditTransactionRepository.create(
+            db,
+            user_id=user.id,
+            amount=user.credits,
+            type=CreditTransactionType.REGISTER,
+            description='注册赠送积分',
+        )
         await db.commit()
 
     need_password_setup = (user.password is None)

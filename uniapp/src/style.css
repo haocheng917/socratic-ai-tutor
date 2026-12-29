@@ -652,46 +652,26 @@ label:focus-visible {
   line-height: 1.45;
 }
 
-.drawer-user-quota {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  width: 100%;
-}
-
-.drawer-user-quota-line {
+.drawer-user-credits {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
   color: var(--muted-soft);
   font-size: 10.5px;
   line-height: 1.4;
 }
 
-.drawer-user-quota-value {
-  color: var(--muted);
-  font-weight: 600;
+.drawer-user-credits-value {
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
-}
-
-.drawer-user-quota-track {
-  height: 5px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--line);
-}
-
-.drawer-user-quota-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-  transition: width 0.2s ease;
-}
-
-.drawer-user-quota-track.exhausted .drawer-user-quota-fill {
-  background: var(--danger);
 }
 
 .drawer-user-retry {
@@ -1997,56 +1977,16 @@ uni-textarea.chat-input {
     transition-duration: 0.01ms !important;
   }
 }
-/* ---------- 个人框：设置密码入口 ---------- */
-.drawer-user-setup {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  padding: 3px 8px 3px 6px;
-  border: 1px solid #e3d7b5;
-  border-radius: 999px;
-  background: #fdf8ea;
-  color: #7a5f1e;
-  font: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.drawer-user-setup svg ,
-
-.drawer-user-setup .app-icon {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-
-.drawer-user-setup:hover {
-  border-color: #d8c48f;
-  background: #faf1d8;
-}
-
-.drawer-user-setup:focus-visible {
-  outline: 2px solid rgba(47, 107, 87, 0.4);
-  outline-offset: 2px;
-}
-
-/* ---------- 侧栏：当前学生 ---------- */
-.drawer-student {
+/* ---------- 个人框：当前学生 ---------- */
+.drawer-user-student {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-soft);
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
-.drawer-student-copy {
+.drawer-user-student-copy {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -2054,14 +1994,14 @@ uni-textarea.chat-input {
   min-width: 0;
 }
 
-.drawer-student-label {
+.drawer-user-student-label {
   color: var(--muted-soft);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 
-.drawer-student-name {
+.drawer-user-student-name {
   overflow: hidden;
   color: var(--ink);
   font-size: 12.5px;
@@ -2070,7 +2010,7 @@ uni-textarea.chat-input {
   white-space: nowrap;
 }
 
-.drawer-student-meta {
+.drawer-user-student-meta {
   overflow: hidden;
   color: var(--muted);
   font-size: 11px;
@@ -2078,7 +2018,7 @@ uni-textarea.chat-input {
   white-space: nowrap;
 }
 
-.drawer-student-switch {
+.drawer-user-student-switch {
   flex: none;
   padding: 4px 9px;
   border: 1px solid var(--line-strong);
@@ -2093,12 +2033,12 @@ uni-textarea.chat-input {
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.drawer-student-switch:hover {
+.drawer-user-student-switch:hover {
   border-color: #cfdad7;
   background: #f2f7f4;
 }
 
-.drawer-student-switch:focus-visible {
+.drawer-user-student-switch:focus-visible {
   outline: 2px solid rgba(47, 107, 87, 0.4);
   outline-offset: 2px;
 }

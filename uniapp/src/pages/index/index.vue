@@ -3,7 +3,6 @@ import AppIcon from '../../components/AppIcon.vue'
 import Chat from '../../components/Chat.vue'
 import SideDrawer from '../../components/SideDrawer.vue'
 import AuthPage from '../../components/AuthPage.vue'
-import PasswordSetup from '../../components/PasswordSetup.vue'
 import StudentSetup from '../../components/StudentSetup.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useChatStore } from '../../stores/chat'
@@ -11,6 +10,8 @@ import { useAuthStore } from '../../stores/auth'
 import { useStudentStore } from '../../stores/student'
 import { onUnauthorized } from '../../utils/http'
 import MembershipPage from '../../components/MembershipPage.vue'
+import CreditsPage from '../../components/CreditsPage.vue'
+import OrdersPage from '../../components/OrdersPage.vue'
 import MistakesPage from '../../components/MistakesPage.vue'
 import KnowledgeGraphPage from '../../components/KnowledgeGraphPage.vue'
 import { getWindowWidth } from '../../utils/platform'
@@ -22,12 +23,12 @@ const isDrawerOpen = ref(getWindowWidth() > 900)
 const conversations = ref([])
 const chatKey = ref(0)
 const showMembership = ref(false)
+const showCreditsPage = ref(false)
+const showOrdersPage = ref(false)
 const showMistakes = ref(false)
 // 知识图谱是登录后的首页
 const showKnowledgeGraph = ref(true)
 const showStudentManager = ref(false)
-// 登录接口返回 need_password_setup 时弹出的设置密码提示
-const showPasswordSetup = ref(false)
 // 从知识图谱进入训练时，交给 Chat 自动发送的首条消息
 const pendingChatMode = ref('')
 const pendingChatPrompt = ref('')
@@ -39,11 +40,12 @@ function clearPendingChat() {
 
 function resetSession() {
   showMembership.value = false
+  showCreditsPage.value = false
+  showOrdersPage.value = false
   showMistakes.value = false
   showKnowledgeGraph.value = false
   showStudentManager.value = false
   conversations.value = []
-  showPasswordSetup.value = false
   clearPendingChat()
   chat.reset()
   chatKey.value += 1
@@ -70,10 +72,6 @@ function onLogin(result) {
   resetSession()
   landOnHome()
   isDrawerOpen.value = getWindowWidth() > 900
-
-  const needPasswordSetup = Boolean(result && typeof result === 'object' && result.needPasswordSetup)
-  auth.setNeedPasswordSetup(needPasswordSetup)
-  showPasswordSetup.value = needPasswordSetup
 }
 
 // 主动退出：清掉本地 token，界面会自动切回登录页
@@ -104,6 +102,8 @@ function startNewChat() {
 // 回到首页（知识图谱），并收起其他占据主区域的页面
 function landOnHome() {
   showMembership.value = false
+  showCreditsPage.value = false
+  showOrdersPage.value = false
   showMistakes.value = false
   showKnowledgeGraph.value = true
 }
@@ -156,8 +156,24 @@ function trainKnowledgePoint(point) {
 }
 
 function openMembership() {
-  showMistakes.value = false
   showMembership.value = true
+  showCreditsPage.value = false
+  showOrdersPage.value = false
+  showMistakes.value = false
+}
+
+function openCreditsPage() {
+  showCreditsPage.value = true
+  showMembership.value = false
+  showOrdersPage.value = false
+  showMistakes.value = false
+}
+
+function openOrdersPage() {
+  showOrdersPage.value = true
+  showMembership.value = false
+  showCreditsPage.value = false
+  showMistakes.value = false
 }
 
 // 从侧栏打开学生信息弹窗，可切换当前学生或添加新学生
@@ -175,35 +191,13 @@ function onStudentChanged() {
   chatKey.value += 1
   landOnHome()
 }
-
-// 用户从侧栏主动设置密码
-function openPasswordSetup() {
-  if (!auth.needPasswordSetup) return
-  showPasswordSetup.value = true
-}
-
-function closePasswordSetup() {
-  showPasswordSetup.value = false
-}
-
-function onPasswordSetupCompleted() {
-  showPasswordSetup.value = false
-  auth.setNeedPasswordSetup(false)
-}
-
-// 从侧栏账号菜单设置 / 修改密码后，同步清除「设置密码」提醒
-function onPasswordUpdated() {
-  showPasswordSetup.value = false
-  auth.setNeedPasswordSetup(false)
-}
 </script>
 
 <template>
   <view class="app-root">
-    <PasswordSetup v-if="auth.token && showPasswordSetup" :token="auth.token"
-    @completed="onPasswordSetupCompleted" @skipped="closePasswordSetup" />
-
-  <MembershipPage v-if="auth.token && showMembership" @close="showMembership = false" />
+  <MembershipPage v-if="auth.token && showMembership" :token="auth.token" @close="showMembership = false" />
+  <CreditsPage v-else-if="auth.token && showCreditsPage" :token="auth.token" @close="showCreditsPage = false" />
+  <OrdersPage v-else-if="auth.token && showOrdersPage" :token="auth.token" @close="showOrdersPage = false" />
   <AuthPage v-else-if="!auth.token" :notice="auth.notice" @login-success="onLogin" />
 
   <div v-else-if="!student.loaded" class="student-gate" aria-live="polite">
@@ -225,10 +219,9 @@ function onPasswordUpdated() {
 
   <div v-else class="layout-container">
     <SideDrawer v-model="isDrawerOpen" v-model:conversations="conversations" :token="auth.token"
-      :need-password-setup="auth.needPasswordSetup" @openMembershipPage="openMembership"
-      @openMistakes="openMistakes" @openPasswordSetup="openPasswordSetup"
-      @openKnowledgeGraph="openKnowledgeGraph"
-      @passwordUpdated="onPasswordUpdated" @selectConversation="onSelectConversation"
+      @openMembershipPage="openMembership" @openCreditsPage="openCreditsPage"
+      @openOrdersPage="openOrdersPage" @openMistakes="openMistakes"
+      @openKnowledgeGraph="openKnowledgeGraph" @selectConversation="onSelectConversation"
       @openStudentSetup="openStudentManager" @logout="onLogout" />
 
     <div class="drawer-backdrop" :class="{ visible: isDrawerOpen }" aria-hidden="true" @click="isDrawerOpen = false">

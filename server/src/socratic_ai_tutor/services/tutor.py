@@ -13,15 +13,14 @@ from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import get_db
 from socratic_ai_tutor.core.security import get_current_user
 from socratic_ai_tutor.models import Message, Student, TutorConversation, TutorMode, User
-from socratic_ai_tutor.repository.conversation_knowledge_point_repository import ConversationKnowledgePointRepository
+from socratic_ai_tutor.repository.conversation_knowledge_point import ConversationKnowledgePointRepository
 from socratic_ai_tutor.repository.knowledge_point import KnowledgePointRepository
 from socratic_ai_tutor.repository.knowledge_relation import KnowledgeRelationRepository
 from socratic_ai_tutor.repository.mistake import MistakeRepository
 from socratic_ai_tutor.repository.tutor import TutorRepository
 from socratic_ai_tutor.repository.usage import UsageRepository
+from socratic_ai_tutor.services.credit import consume_credits, get_credits
 from socratic_ai_tutor.services.llm import LLM
-from socratic_ai_tutor.services.membership import get_conversation_limit
-from socratic_ai_tutor.utils.time import get_next_reset_time
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +154,7 @@ tools: list[ChatCompletionToolUnionParam] = [
         "type": "function",
         "function": {
             "name": "add_knowledge_point",
-            "description": "添加此题涉及的单个知识点，返回知识点的信息包括id和mastery（掌握程度), 在明确学生使用此知识点解题时必须调用，无论学生掌握情况如何",
+            "description": "添加此题涉及的单个知识点，返回知识点的信息包括id、mastery（掌握程度)、mastery_description（对掌握程度的描述）, 在明确学生使用此知识点解题时必须调用，无论学生掌握情况如何",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -255,6 +254,10 @@ tools: list[ChatCompletionToolUnionParam] = [
 [0.4,0.6)：基本掌握，能完成简单应用
 [0.6,0.8)：熟练掌握，能解决常见问题
 [0.8,1)：深度掌握，能灵活迁移应用"""
+                    },
+                    "mastery_description": {
+                        "type": "string",
+                        "description": "描述学生对该知识点的掌握情况，包括已掌握的内容、应用能力、薄弱环节及存在的问题，需基于学生的实际学习表现。"
                     }
                 },
                 "required": ["point_id", "mastery"],
@@ -328,23 +331,11 @@ KNOWLEDGE_MATCH_PROMPT = """
 
 async def check_conversation_quota(
     user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    limit, limit_type = get_conversation_limit(user)
-
-    if limit_type == 'lifetime':
-        if user.lifetime_conversations >= limit:
-            raise HTTPException(403, "对话次数额度已用完")
-    elif limit_type == 'daily':
-        now = datetime.now(UTC)
-        if user.daily_reset_at is None or now >= user.daily_reset_at:
-            user.daily_reset_at = get_next_reset_time(now)
-            user.daily_conversations = 0
-            await db.flush()
-        if user.daily_conversations >= limit:
-            raise HTTPException(403, "对话次数额度已用完")
-
-    return user
+    if await get_credits(user, db) > 0:
+        return user
+    raise HTTPException(status_code=403, detail='积分余额不足')
 
 
 async def start(user: User, student: Student, tutor_mode: TutorMode, db: AsyncSession):
@@ -358,8 +349,6 @@ async def start(user: User, student: Student, tutor_mode: TutorMode, db: AsyncSe
         )
     )
 
-    user.daily_conversations += 1
-    user.lifetime_conversations += 1
     await db.commit()
 
     return {"id": conversation.id}
@@ -397,7 +386,7 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
             )
             usage = response.usage
             details = usage.completion_tokens_details
-            await UsageRepository.create_usage(
+            cost = (await UsageRepository.create_usage(
                 db, user.id, conversation.id, None,
                 type='llm_match',
                 model=settings.TUTOR_MODEL,
@@ -407,12 +396,13 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
                 prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
                 total_tokens=usage.total_tokens,
                 reasoning_tokens=details.reasoning_tokens if details else None,
-            )
+            )).cost
+            await consume_credits(user, cost * settings.CREDIT_MARKUP_RATE * settings.CREDIT_EXCHANGE_RATE, conversation.id, db)
         if point is None:
             point = await KnowledgePointRepository.add_knowledge_point(db, student.id, point_name, conversation.subject)
         if not await ConversationKnowledgePointRepository.exist(db, conversation.id, point.id):
             await ConversationKnowledgePointRepository.add(db, conversation.id, point.id)
-        return {'id': point.id, 'mastery': point.mastery}
+        return {'id': point.id, 'mastery': point.mastery, 'mastery_description': point.mastery_description}
 
     async def create_knowledge_relation(point_a_id: int, point_b_id: int):
         result = await KnowledgeRelationRepository.get_knowledge_relation(db, point_a_id, point_b_id)
@@ -420,7 +410,7 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
             result = await KnowledgeRelationRepository.add_knowledge_relation(db, point_a_id, point_b_id)
         return result.id
 
-    async def update_mastery(point_id: int, mastery: float):
+    async def update_mastery(point_id: int, mastery: float, mastery_description: str):
         if not 0 <= mastery <= 1:
             return "mastery取值在[0,1]"
         point = await KnowledgePointRepository.get_knowledge_point_by_id(db, point_id)
@@ -429,6 +419,7 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         if point.student_id != student.id:
             return "请正确传入point_id"
         point.mastery = mastery
+        point.mastery_description = mastery_description
         await db.flush()
         return "Success"
 
@@ -484,7 +475,7 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
         if usage:
             conversation.context_tokens = usage.total_tokens
             details = usage.completion_tokens_details
-            await UsageRepository.create_usage(
+            cost = (await UsageRepository.create_usage(
                 db, user.id, conversation.id, conversation.messages[-1].id,
                 type='llm',
                 model=settings.TUTOR_MODEL,
@@ -494,7 +485,8 @@ async def chat(conversation: TutorConversation, user: User, student: Student, us
                 prompt_cache_hit_tokens=usage.prompt_cache_hit_tokens,  # type: ignore
                 total_tokens=usage.total_tokens,
                 reasoning_tokens=details.reasoning_tokens if details else None,
-            )
+            )).cost
+            await consume_credits(user, cost * settings.CREDIT_MARKUP_RATE * settings.CREDIT_EXCHANGE_RATE, conversation.id, db)
 
     await db.flush()
     logger.info("chat[%s]: 消息与用量已落库 (%.2fs)", conversation_id,

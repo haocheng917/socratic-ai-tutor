@@ -1,5 +1,6 @@
 from .base import Base
 from .conversation import Message, TutorConversation, TutorMode
+from .credit import CreditTransaction, CreditTransactionType
 from .knowledge import (
     ConversationKnowledgePoint,
     KnowledgePoint,
@@ -14,6 +15,8 @@ from .user import User, UserRole
 __all__ = [
     "Base",
     "ConversationKnowledgePoint",
+    "CreditTransaction",
+    "CreditTransactionType",
     "Grade",
     "KnowledgePoint",
     "KnowledgeRelation",

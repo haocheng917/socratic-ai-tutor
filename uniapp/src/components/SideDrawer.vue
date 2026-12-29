@@ -15,10 +15,8 @@ const isOpen = defineModel()
 const conversations = defineModel('conversations')
 const props = defineProps({
   token: { type: String, default: '' },
-  // 手机号自动注册的账号还没有密码，由登录结果决定是否显示设置入口
-  needPasswordSetup: { type: Boolean, default: false },
 })
-const emit = defineEmits(['openMembershipPage', 'openMistakes', 'openKnowledgeGraph', 'openPasswordSetup', 'openStudentSetup', 'passwordUpdated', 'selectConversation', 'logout'])
+const emit = defineEmits(['openMembershipPage', 'openCreditsPage', 'openOrdersPage', 'openMistakes', 'openKnowledgeGraph', 'openStudentSetup', 'selectConversation', 'logout'])
 const chat = useChatStore()
 const student = useStudentStore()
 
@@ -30,7 +28,7 @@ const toastMessage = ref('')
 let toastTimer = null
 
 const PLAN_LABELS = {
-  free: '轻享版',
+  free: '免费用户',
   plus: '进阶版',
   pro: '尊享版',
 }
@@ -39,7 +37,7 @@ const user = ref(null)
 const isUserLoading = ref(true)
 const userError = ref('')
 
-// 会员过期后后端不会自动把 membership_plan 改回 free，这里按到期时间取实际等级
+// 优先使用后端返回的 effective_membership，并兼容旧接口按到期时间判断
 const effectivePlan = computed(() => {
   const current = user.value
   if (!current) return 'free'
@@ -54,23 +52,18 @@ const effectivePlan = computed(() => {
   return expireAt > Date.now() ? current.membership_plan : 'free'
 })
 
-const quota = computed(() => user.value?.quota || null)
-
-const quotaLabel = computed(
-  () => (quota.value?.limit_type === 'daily' ? '今日额度' : '累计额度'),
-)
-
-const quotaPercent = computed(() => {
-  if (!quota.value?.limit) return 0
-  return Math.min(100, Math.max(0, Math.round((quota.value.used / quota.value.limit) * 100)))
+const credits = computed(() => {
+  const value = Number(user.value?.credits)
+  return Number.isFinite(value) ? value : null
 })
 
-const quotaExhausted = computed(
-  () => !!quota.value && quota.value.remaining <= 0,
-)
+const creditsText = computed(() => {
+  if (credits.value === null) return ''
+  return String(credits.value).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+})
 
 const planLabel = computed(
-  () => PLAN_LABELS[effectivePlan.value] || effectivePlan.value || '轻享版',
+  () => PLAN_LABELS[effectivePlan.value] || effectivePlan.value || '免费用户',
 )
 
 const expireText = computed(() => {
@@ -203,14 +196,6 @@ watch(
   () => loadConversations(),
 )
 
-// 在登录后的「设置密码」弹窗里保存成功后，同步刷新 has_password
-watch(
-  () => props.needPasswordSetup,
-  (value, previous) => {
-    if (previous && !value) loadUser()
-  },
-)
-
 // 每次重新展开侧栏时刷新会员信息，升级会员后回来能看到新等级
 watch(isOpen, (open) => {
   if (open) {
@@ -228,6 +213,16 @@ function toggleUserMenu() {
 function openSettings(mode) {
   isUserMenuOpen.value = false
   settingsMode.value = mode
+}
+
+function openCreditsPage() {
+  isUserMenuOpen.value = false
+  emit('openCreditsPage')
+}
+
+function openOrdersPage() {
+  isUserMenuOpen.value = false
+  emit('openOrdersPage')
 }
 
 function logoutFromMenu() {
@@ -250,7 +245,6 @@ function onAccountSaved(payload) {
   } else if (payload?.type === 'password') {
     const wasSet = Boolean(user.value?.has_password)
     if (user.value) user.value = { ...user.value, has_password: true }
-    emit('passwordUpdated')
     showToast(wasSet ? '密码已修改' : '密码已设置')
   }
   settingsMode.value = ''
@@ -317,20 +311,23 @@ function onDocumentKeydown(event) {
               <AppIcon name="icon-112992919b" aria-hidden="true" />
             </button>
           </div>
-          <div v-if="quota" class="drawer-user-quota" :title="`剩余 ${quota.remaining} 次`">
-            <div class="drawer-user-quota-line">
-              <span>{{ quotaLabel }}</span>
-              <span class="drawer-user-quota-value">已用 {{ quota.used }} / {{ quota.limit }}</span>
-            </div>
-            <div class="drawer-user-quota-track" :class="{ exhausted: quotaExhausted }">
-              <span class="drawer-user-quota-fill" :style="{ width: `${quotaPercent}%` }"></span>
-            </div>
+          <div v-if="credits !== null" class="drawer-user-credits" :title="`积分余额 ${creditsText}`">
+            <span>积分余额</span>
+            <strong class="drawer-user-credits-value">{{ creditsText }}</strong>
           </div>
 
-          <button v-if="needPasswordSetup" class="drawer-user-setup" type="button" @click="emit('openPasswordSetup')">
-            <AppIcon name="icon-4f33fe60fa" aria-hidden="true" />
-            <span>设置密码</span>
-          </button>
+          <div v-if="student.currentStudent" class="drawer-user-student">
+            <div class="drawer-user-student-copy">
+              <span class="drawer-user-student-label">当前学生</span>
+              <strong class="drawer-user-student-name">{{ student.currentStudent.name || '未命名学生' }}</strong>
+              <span class="drawer-user-student-meta">
+                {{ gradeLabel(student.currentStudent.grade) }} · {{ student.currentStudent.region }}
+              </span>
+            </div>
+            <button class="drawer-user-student-switch" type="button" @click="emit('openStudentSetup')">
+              切换 / 添加
+            </button>
+          </div>
         </div>
 
         <div v-else class="drawer-user is-error" :title="userError">
@@ -358,6 +355,14 @@ function onDocumentKeydown(event) {
                 <AppIcon name="icon-bb07365468" aria-hidden="true" />
                 <span>{{ user.has_password ? '修改密码' : '设置密码' }}</span>
               </button>
+              <button class="drawer-user-menu-item" type="button" role="menuitem" @click="openCreditsPage">
+                <AppIcon name="icon-credit-ledger" aria-hidden="true" />
+                <span>积分明细</span>
+              </button>
+              <button class="drawer-user-menu-item" type="button" role="menuitem" @click="openOrdersPage">
+                <AppIcon name="icon-order-records" aria-hidden="true" />
+                <span>订单记录</span>
+              </button>
               <span class="drawer-user-menu-sep" role="separator" aria-hidden="true"></span>
             </template>
             <button class="drawer-user-menu-item is-danger" type="button" role="menuitem" @click="logoutFromMenu">
@@ -366,19 +371,6 @@ function onDocumentKeydown(event) {
             </button>
           </div>
         </Transition>
-      </div>
-
-      <div v-if="student.currentStudent" class="drawer-student">
-        <div class="drawer-student-copy">
-          <span class="drawer-student-label">当前学生</span>
-          <strong class="drawer-student-name">{{ student.currentStudent.name || '未命名学生' }}</strong>
-          <span class="drawer-student-meta">
-            {{ gradeLabel(student.currentStudent.grade) }} · {{ student.currentStudent.region }}
-          </span>
-        </div>
-        <button class="drawer-student-switch" type="button" @click="emit('openStudentSetup')">
-          切换 / 添加
-        </button>
       </div>
 
       <button class="new-btn membership-entry-btn" type="button" @click="emit('openMembershipPage')">

@@ -6,12 +6,23 @@ from socratic_ai_tutor.models import Order
 
 class OrderRepository:
     @staticmethod
-    async def create_order(db: AsyncSession, plan_code: str, plan: dict, user_id: int):
+    async def create_membership_order(db: AsyncSession, plan_code: str, plan: dict, user_id: int):
         order = Order(
             user_id=user_id,
             plan_code=plan_code,
             amount=plan['price'],
-            duration_days=plan['duration_days'],
+            status="pending",
+        )
+        db.add(order)
+        await db.flush()
+        return order.id
+
+    @staticmethod
+    async def create_credits_order(db: AsyncSession, credits: int, package: dict, user_id: int):
+        order = Order(
+            user_id=user_id,
+            credits=credits,
+            amount=package['price'],
             status="pending",
         )
         db.add(order)

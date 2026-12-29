@@ -10,6 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
 
+REGISTER_CREDITS = 1000
+
 if TYPE_CHECKING:
     from .conversation import TutorConversation
     from .membership import Order
@@ -60,11 +62,9 @@ class User(Base):
         back_populates="user"
     )
 
-    lifetime_conversations: Mapped[int] = mapped_column(
-        Integer, default=0, nullable=False
-    )
-    daily_conversations: Mapped[int] = mapped_column(
-        Integer, default=0, nullable=False
+    credits: Mapped[int] = mapped_column(
+        Integer,
+        default=REGISTER_CREDITS
     )
     daily_reset_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

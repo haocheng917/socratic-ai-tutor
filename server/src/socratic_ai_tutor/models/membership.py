@@ -21,10 +21,10 @@ class Order(Base):
         ForeignKey("users.id"), nullable=False
     )
 
-    plan_code: Mapped[str] = mapped_column(String, nullable=False)
-    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    plan_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    credits: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    duration_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
 
     status: Mapped[str] = mapped_column(
         String, default="pending", nullable=False

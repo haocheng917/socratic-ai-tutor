@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from socratic_ai_tutor.api import admin, auth, conversation, knowledge_point, membership, mistake, student, tutor, upload
+from socratic_ai_tutor.api import admin, auth, conversation, credit, knowledge_point, membership, mistake, order, student, tutor, upload
 from socratic_ai_tutor.core.config import settings
 from socratic_ai_tutor.core.database import engine
 from socratic_ai_tutor.models import Base
@@ -62,7 +62,9 @@ app.add_middleware(
 app.include_router(tutor.router)
 app.include_router(upload.router)
 app.include_router(auth.router)
+app.include_router(credit.router)
 app.include_router(membership.router)
+app.include_router(order.router)
 app.include_router(admin.router)
 app.include_router(conversation.router)
 app.include_router(student.router)

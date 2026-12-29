@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -54,6 +56,11 @@ class Settings(BaseSettings):
 
     # 上传限制（字节）
     MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
+
+    # Credits
+    CREDIT_MARKUP_RATE: Decimal = Decimal("3")
+    # 1 元人民币兑换 1000 积分
+    CREDIT_EXCHANGE_RATE: int = 1000
 
     @property
     def OSS_EXPIRE_SECONDS(self) -> int:

@@ -14,10 +14,8 @@ from socratic_ai_tutor.schema.auth import (
     UserMe,
 )
 from socratic_ai_tutor.services import aliyun_sms, auth
-from socratic_ai_tutor.services.membership import (
-    get_conversation_quota,
-    get_effective_membership,
-)
+from socratic_ai_tutor.services.credit import get_credits
+from socratic_ai_tutor.services.membership import get_effective_membership
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -39,16 +37,21 @@ async def login_by_phone(data: UserLoginByPhone, db: AsyncSession = Depends(get_
 
 
 @router.get('/me', response_model=UserMe)
-async def get_me(user: User = Depends(get_current_user)):
+async def get_me(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    credits = await get_credits(user, db)
+    # 会员每日赠送积分会修改 user，需要显式提交
+    await db.commit()
     return {
         "id": user.id,
         "phone_number": user.phone_number,
         "username": user.username,
         "has_password": user.password is not None,
-        "membership_plan": user.membership_plan,
         "effective_membership": get_effective_membership(user),
         "membership_expire_at": user.membership_expire_at,
-        "quota": get_conversation_quota(user),
+        "credits": credits,
     }
 
 

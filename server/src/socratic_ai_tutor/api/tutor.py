@@ -12,7 +12,6 @@ from socratic_ai_tutor.repository.student import StudentRepository
 from socratic_ai_tutor.repository.tutor import TutorRepository
 from socratic_ai_tutor.schema.tutor import ChatRequest, StartRequest
 from socratic_ai_tutor.services import tutor
-from socratic_ai_tutor.services.membership import get_conversation_token_limit
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +38,6 @@ async def chat(req: ChatRequest, db: AsyncSession = Depends(get_db),
         raise HTTPException(status_code=404, detail="学生不存在")
     elif conversation.user_id != user.id:
         raise HTTPException(status_code=403, detail="无权访问该对话")
-    elif conversation.context_tokens >= get_conversation_token_limit(user):
-        raise HTTPException(status_code=429, detail="对话长度超过限制，升级会员以获得更大限制")
 
     conversation_id = conversation.id
     logger.info("chat 请求进入: conversation_id=%s user_id=%s", conversation_id, user.id)

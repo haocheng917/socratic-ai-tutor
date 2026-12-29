@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from socratic_ai_tutor.models import User
-from socratic_ai_tutor.repository.conversation_knowledge_point_repository import ConversationKnowledgePointRepository
+from socratic_ai_tutor.repository.conversation_knowledge_point import ConversationKnowledgePointRepository
 from socratic_ai_tutor.repository.student import StudentRepository
 from socratic_ai_tutor.repository.tutor import TutorRepository
 from socratic_ai_tutor.utils.message import resolve_messages_urls

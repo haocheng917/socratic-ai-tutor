@@ -219,14 +219,19 @@ class LLM:
                             'type': 'add_knowledge_point',
                             'data': arguments
                         }
-                    if (tool_name == 'add_mistake'):
+                    if tool_name == 'add_mistake':
                         event = {
                             'type': 'add_mistake',
                             'data': arguments
                         }
-                    if (tool_name == 'propose_quiz'):
+                    elif tool_name == 'propose_quiz':
                         event = {
                             'type': 'propose_quiz',
+                            'data': arguments
+                        }
+                    elif tool_name == 'update_mastery':
+                        event = {
+                            'type': 'update_mastery',
                             'data': arguments
                         }
                     if event:

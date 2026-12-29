@@ -2,7 +2,7 @@
   登录 / 注册页
   - 手机号 + 验证码：未注册的手机号会自动注册
   - 手机号 / 用户名 + 密码：已有密码的账号可直接登录
-  - 登录成功后把 need_password_setup 交给上层，由上层提示用户设置密码
+  - 登录成功后把 token 交给上层
   - 用户名允许为空，不提示补全
 -->
 
@@ -242,17 +242,12 @@ async function handleSubmit() {
       throw new Error(await readError(res, prefix))
     }
     const data = await res.json()
-    // 密码登录接口返回的是纯 token 字符串，手机号登录返回带标记的对象
+    // 密码登录接口返回纯 token 字符串，手机号登录返回带 access_token 的对象
     const token = typeof data === 'string' ? data : data?.access_token
     if (!token) {
       throw new Error('登录失败：服务端未返回令牌')
     }
-    emit('login-success', {
-      token,
-      needPasswordSetup: typeof data === 'object' && data !== null
-        ? Boolean(data.need_password_setup)
-        : false,
-    })
+    emit('login-success', { token })
   } catch (error) {
     errorMessage.value = toErrorMessage(error, prefix)
   } finally {

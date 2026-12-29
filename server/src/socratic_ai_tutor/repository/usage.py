@@ -42,7 +42,7 @@ class UsageRepository:
         )
         db.add(usage)
         await db.flush()
-        return usage.id
+        return usage
 
     @staticmethod
     async def get_usages(db: AsyncSession, conversation_id: int):

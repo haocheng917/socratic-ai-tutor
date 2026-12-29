@@ -23,23 +23,14 @@ class UserLoginByPhone(BaseModel):
     verify_code: str
 
 
-class UserQuota(BaseModel):
-    used: int
-    limit: int
-    remaining: int
-    limit_type: str
-    reset_at: datetime | None = None
-
-
 class UserMe(BaseModel):
     id: int
     phone_number: str
     username: str | None = None
     has_password: bool = False
-    membership_plan: str
     effective_membership: str
     membership_expire_at: datetime | None
-    quota: UserQuota
+    credits: int
 
     model_config = ConfigDict(from_attributes=True)
 

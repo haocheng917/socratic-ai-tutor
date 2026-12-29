@@ -25,7 +25,8 @@ class KnowledgePoint(Base):
     student_id: Mapped[int] = mapped_column(
         ForeignKey('students.id')
     )
-    mastery: Mapped[float] = mapped_column(Float, nullable=True)
+    mastery: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mastery: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class KnowledgeRelation(Base):
