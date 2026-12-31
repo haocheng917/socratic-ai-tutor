@@ -134,11 +134,13 @@ export function normalizeGraph(payload) {
     pointKeys.add(key)
     degree.set(key, 0)
     const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+    const masteryDescription = raw.mastery_description ?? raw.masteryDescription
     points.push({
       id: raw.id,
       key,
       name: name || '未命名知识点',
       mastery: normalizeMastery(raw.mastery),
+      masteryDescription: typeof masteryDescription === 'string' ? masteryDescription.trim() : '',
       degree: 0,
       x: 0,
       y: 0,

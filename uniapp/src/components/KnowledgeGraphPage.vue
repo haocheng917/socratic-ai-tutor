@@ -711,17 +711,20 @@ onBeforeUnmount(() => {
       <span class="graph-brand-mark" aria-hidden="true">
         <AppIcon name="icon-78b315311b" />
       </span>
-      <h1 id="graph-title" class="graph-title">知识图谱</h1>
+      <span class="graph-brand-copy">启问</span>
+      <span class="graph-nav-divider" aria-hidden="true"></span>
+      <span class="graph-nav-label">知识图谱</span>
     </header>
 
     <main class="graph-main">
-      <section class="graph-toolbar" aria-label="图谱说明与图例">
-        <div class="graph-toolbar-copy">
-          <p class="graph-subtitle">
-            每个节点是一个知识点，颜色代表你的掌握程度。拖动空白处移动整张图，点击节点查看相关对话。
-          </p>
-        </div>
+      <section class="graph-hero" aria-labelledby="graph-title">
+        <h1 id="graph-title" class="graph-title">知识图谱</h1>
+        <p class="graph-subtitle">
+          每个节点是一个知识点，颜色代表你的掌握程度。拖动空白处移动整张图，点击节点查看相关对话。
+        </p>
+      </section>
 
+      <section class="graph-toolbar" aria-label="掌握程度图例">
         <div class="graph-legend" aria-label="掌握程度图例">
           <span v-for="level in LEGEND" :key="level.key" class="graph-legend-item"
             :title="`${level.label}：${level.description}`">
@@ -864,6 +867,9 @@ onBeforeUnmount(() => {
                   <span class="graph-mastery-dot" aria-hidden="true"></span>
                   <span class="graph-mastery-desc-strong">{{ selectedLevel.label }}</span>
                   <span>{{ selectedLevel.description }}</span>
+                </p>
+                <p v-if="selectedPoint.masteryDescription" class="graph-mastery-description">
+                  {{ selectedPoint.masteryDescription }}
                 </p>
               </section>
 
@@ -1058,6 +1064,27 @@ onBeforeUnmount(() => {
   height: 18px;
 }
 
+.graph-brand-copy {
+  color: var(--graph-ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.graph-nav-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--graph-line-strong);
+}
+
+.graph-nav-label {
+  margin-right: auto;
+  color: var(--graph-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
 .graph-new-chat-bottom {
   display: flex;
   align-items: center;
@@ -1090,49 +1117,53 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  width: 100%;
+  width: min(100%, 1200px);
   min-height: 0;
-  padding: 14px clamp(12px, 2vw, 24px) 14px;
+  margin: 0 auto;
+  padding: clamp(16px, 2.4vw, 24px) clamp(18px, 4vw, 32px) 26px;
+}
+
+.graph-hero {
+  flex: none;
+  max-width: 680px;
+  margin: 0 auto clamp(12px, 1.8vw, 18px);
+  text-align: center;
+  animation: graph-rise 0.4s cubic-bezier(0.22, 0.8, 0.3, 1) both;
 }
 
 .graph-toolbar {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  gap: 18px;
   margin-bottom: 10px;
 }
 
-.graph-toolbar-copy {
-  min-width: 0;
-}
-
 .graph-title {
-  margin: 0;
+  margin: 0 0 4px;
   color: var(--graph-ink);
-  font-size: 22px;
-  font-weight: 500;
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.25;
 }
 
 .graph-subtitle {
-  max-width: 660px;
-  margin: 0;
+  max-width: 560px;
+  margin: 0 auto;
   color: var(--graph-muted);
-  font-size: 12px;
+  font-size: clamp(11.5px, 1.15vw, 12.5px);
   line-height: 1.55;
+  text-wrap: balance;
 }
 
 .graph-legend {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 5px 12px;
   flex: none;
-  max-width: 500px;
-  padding-bottom: 2px;
+  max-width: none;
 }
 
 .graph-legend-item {
@@ -1169,15 +1200,15 @@ onBeforeUnmount(() => {
   align-items: center;
   flex: none;
   gap: 5px;
-  height: 30px;
+  height: 32px;
   margin: 0;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--graph-line);
-  border-radius: 999px;
+  border-radius: 9px;
   background: #fff;
   color: var(--graph-ink-soft);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -1231,10 +1262,8 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--graph-line);
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at 1px 1px, #dde5e0 1px, transparent 0) 0 0 / 22px 22px,
-    linear-gradient(180deg, #fbfdfc 0%, #f6f9f7 100%);
+  border-radius: 13px;
+  background: #fff;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1503,33 +1532,33 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 82px;
-  height: 66px;
+  width: 72px;
+  height: 72px;
   margin-bottom: 4px;
   border: 1px solid #dbe7df;
-  border-radius: 20px;
+  border-radius: 50%;
   background: var(--graph-accent-soft);
   color: var(--graph-accent-strong);
 }
 
 .graph-empty-icon .app-icon {
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
 }
 
 .graph-retry {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
+  height: 38px;
   margin: 0;
-  padding: 0 16px;
-  border: 1px solid #c6dbcf;
+  padding: 0 18px;
+  border: 1px solid var(--graph-line-strong);
   border-radius: 9px;
   background: #fff;
-  color: var(--graph-accent-strong);
+  color: var(--graph-ink-soft);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -1545,7 +1574,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--graph-line);
-  border-radius: 16px;
+  border-radius: 13px;
   background: #fff;
   animation: graph-rise 0.35s ease-out both;
 }
@@ -1636,10 +1665,7 @@ onBeforeUnmount(() => {
 }
 
 .graph-mastery {
-  padding: 13px 13px 12px;
-  border: 1px solid var(--graph-line);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fcfdfc 0%, #f7faf8 100%);
+  padding: 0;
 }
 
 .graph-mastery-head {
@@ -1694,6 +1720,16 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+.graph-mastery-description {
+  margin: 8px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--graph-line);
+  color: var(--graph-ink-soft);
+  font-size: 12px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
 .graph-mastery-dot {
   flex: none;
   width: 7px;
@@ -1733,13 +1769,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 40px;
+  height: 38px;
   margin: 12px 0 0;
-  padding: 0 14px;
-  border: 1px solid var(--graph-accent);
-  border-radius: 10px;
-  background: var(--graph-accent);
-  color: #fff;
+  padding: 0 18px;
+  border: 1px solid var(--graph-line-strong);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--graph-ink-soft);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -1756,7 +1792,7 @@ onBeforeUnmount(() => {
 .graph-mistake-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 12px;
   margin: 9px 0 0;
   padding: 0;
   list-style: none;
@@ -1765,26 +1801,27 @@ onBeforeUnmount(() => {
 .graph-mistake-item {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid var(--graph-line);
-  border-radius: 10px;
-  background: #f8f9f7;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .graph-mistake-index {
   flex: none;
-  color: var(--graph-muted-soft);
-  font-size: 10.5px;
-  font-weight: 600;
+  padding-top: 1px;
+  color: #c3c9c2;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   line-height: 1.7;
 }
 
 .graph-mistake-desc {
   margin: 0;
   color: var(--graph-ink-soft);
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.7;
   word-break: break-word;
 }
 
@@ -1797,7 +1834,7 @@ onBeforeUnmount(() => {
 .graph-conversation-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 2px;
   margin-top: 9px;
 }
 
@@ -1806,12 +1843,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   margin: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--graph-line);
-  border-radius: 11px;
-  background: #fff;
+  padding: 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--graph-ink-soft);
   font: inherit;
   text-align: left;
@@ -1859,10 +1896,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 46px;
-  padding: 9px 10px;
-  border: 1px solid var(--graph-line);
-  border-radius: 11px;
+  height: 44px;
+  padding: 8px;
+  border: 0;
 }
 
 .graph-conversation-skeleton-icon,
@@ -1943,18 +1979,18 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   margin-bottom: 15px;
   border: 1px solid #dbe7df;
-  border-radius: 18px;
+  border-radius: 50%;
   background: var(--graph-accent-soft);
   color: var(--graph-accent-strong);
 }
 
 .graph-detail-empty-icon .app-icon {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 
 .graph-detail-empty h2 {
@@ -2053,17 +2089,6 @@ onBeforeUnmount(() => {
   .graph-detail {
     width: 310px;
   }
-
-  .graph-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .graph-legend {
-    justify-content: flex-start;
-    max-width: none;
-  }
 }
 
 @media (max-width: 900px) {
@@ -2072,8 +2097,12 @@ onBeforeUnmount(() => {
   }
 
   .graph-main {
-    padding-top: 12px;
-    padding-bottom: 12px;
+    padding-top: 16px;
+    padding-bottom: 22px;
+  }
+
+  .graph-hero {
+    margin-bottom: 14px;
   }
 
   .graph-detail {
@@ -2116,6 +2145,10 @@ onBeforeUnmount(() => {
     padding: 0 12px;
   }
 
+  .graph-brand-copy {
+    font-size: 13.5px;
+  }
+
   .graph-brand-mark {
     width: 28px;
     height: 28px;
@@ -2126,12 +2159,17 @@ onBeforeUnmount(() => {
     height: 16px;
   }
 
+  .graph-nav-divider,
+  .graph-nav-label {
+    display: none;
+  }
+
   .graph-main {
-    padding: 11px 10px;
+    padding: 14px 12px 20px;
   }
 
   .graph-title {
-    margin: 0;
+    margin: 0 0 3px;
     font-size: 19px;
   }
 
@@ -2161,7 +2199,7 @@ onBeforeUnmount(() => {
 
   .graph-stage,
   .graph-detail {
-    border-radius: 14px;
+    border-radius: 12px;
   }
 
   .graph-stats {
@@ -2212,6 +2250,7 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .graph-page,
+  .graph-hero,
   .graph-stage,
   .graph-detail,
   .graph-spinner,

@@ -99,6 +99,21 @@ test('空数据、缺少名称和未知关系不会让归一化抛错', () => {
   assert.equal(edges.length, 0)
 })
 
+test('图谱节点会保留掌握情况描述，空白描述归为空字符串', () => {
+  const { points } = normalizeGraph({
+    points: [
+      { id: 1, name: '函数', mastery: 0.5, mastery_description: '  能完成简单应用  ' },
+      { id: 2, name: '方程', mastery: 0.3, masteryDescription: '概念还不熟' },
+      { id: 3, name: '几何', mastery: 0.8, mastery_description: '   ' },
+    ],
+    relations: [],
+  })
+
+  assert.equal(points[0].masteryDescription, '能完成简单应用')
+  assert.equal(points[1].masteryDescription, '概念还不熟')
+  assert.equal(points[2].masteryDescription, '')
+})
+
 test('力导向布局是确定性的，节点位于画布内且不会重叠', () => {
   const first = graphFixture()
   const second = graphFixture()

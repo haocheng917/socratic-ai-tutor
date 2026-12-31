@@ -754,7 +754,6 @@ function onEnter(event) {
 
     <div v-else class="chat-welcome">
       <h1 class="welcome-title">拍下题目，或者直接问我</h1>
-      <p class="welcome-subtitle">可以拍照上传题目，也可以只输入文字。</p>
 
       <div class="mode-picker">
         <span class="mode-picker-label">教学方式</span>

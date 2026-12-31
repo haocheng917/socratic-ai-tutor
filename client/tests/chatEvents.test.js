@@ -79,3 +79,43 @@ test('选择题事件会转换成题目卡片数据', () => {
 test('提交答案的消息格式符合约定', () => {
   assert.equal(buildQuizAnswerMessage(12, 'A,B'), '测试题12学生给出答案：A,B')
 })
+
+test('掌握度更新事件显示分档、百分比和描述', () => {
+  const message = normalizeEventMessage({
+    type: 'update_mastery',
+    data: {
+      point_id: 3,
+      mastery: 0.35,
+      mastery_description: '知道概念但应用还不熟练',
+    },
+  })
+
+  assert.deepEqual(message, {
+    role: 'event',
+    content: '掌握度更新：初步了解（35%），知道概念但应用还不熟练',
+  })
+})
+
+test('掌握度更新事件缺少描述时仍显示分档', () => {
+  assert.deepEqual(
+    normalizeEventMessage({
+      type: 'update_mastery',
+      data: { point_id: 3, mastery: 0.9 },
+    }),
+    { role: 'event', content: '掌握度更新：深度掌握（90%）' },
+  )
+})
+
+test('掌握度更新事件支持知识点名称，空数据不展示', () => {
+  assert.deepEqual(
+    normalizeEventMessage(JSON.stringify({
+      type: 'update_mastery',
+      data: { point_name: '勾股定理', mastery: 0.5 },
+    })),
+    { role: 'event', content: '勾股定理掌握度更新：基本掌握（50%）' },
+  )
+  assert.equal(
+    normalizeEventMessage({ type: 'update_mastery', data: { point_id: 3 } }),
+    null,
+  )
+})

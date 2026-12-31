@@ -1,5 +1,11 @@
 // 把后端 SSE / 历史消息里的结构化事件转换成聊天界面消息。
 // 返回 { role: 'event', content } 或 { role: 'quiz', quiz }，无法识别时返回 null。
+import {
+  formatMastery,
+  masteryLevel,
+  normalizeMastery,
+} from './knowledgeGraph.js'
+
 export function normalizeEventMessage(event) {
   // 数据库或历史接口可能把结构化事件序列化成 JSON 字符串，
   // 这里先反复解析，直到拿到真正的对象或普通旧版文本。
@@ -47,6 +53,26 @@ export function normalizeEventMessage(event) {
     return mistake
       ? { role: 'event', content: `出现失误：${mistake}` }
       : null
+  }
+
+  if (event.type === 'update_mastery') {
+    const mastery = normalizeMastery(data.mastery)
+    const description = typeof data.mastery_description === 'string'
+      ? data.mastery_description.trim()
+      : ''
+    if (mastery === null && !description) return null
+
+    const pointName = [data.point_name, data.name].find(
+      (value) => typeof value === 'string' && value.trim(),
+    )
+    const prefix = pointName ? `${pointName.trim()}掌握度更新` : '掌握度更新'
+    const summary = mastery === null
+      ? prefix
+      : `${prefix}：${masteryLevel(mastery).label}（${formatMastery(mastery)}）`
+    return {
+      role: 'event',
+      content: description ? `${summary}，${description}` : summary,
+    }
   }
 
   if (event.type === 'propose_quiz') {

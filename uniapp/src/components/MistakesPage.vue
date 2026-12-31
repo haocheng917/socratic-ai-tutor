@@ -15,7 +15,7 @@ const props = defineProps({
   studentId: { type: [Number, String], default: null },
 })
 
-defineEmits(['close', 'toggleDrawer'])
+defineEmits(['close', 'toggleDrawer', 'newConversation'])
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -150,6 +150,11 @@ watch(() => props.studentId, getMistakes, { immediate: true })
           </ul>
         </template>
       </section>
+
+      <button class="mistakes-new-chat" type="button" @click="$emit('newConversation')">
+        <AppIcon name="icon-ce90d1cafc" aria-hidden="true" />
+        <span>新对话</span>
+      </button>
     </main>
   </div>
 </template>
@@ -504,6 +509,31 @@ watch(() => props.studentId, getMistakes, { immediate: true })
   color: var(--mistakes-muted);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.mistakes-new-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 46px;
+  margin: 12px 0 0;
+  padding: 0 16px;
+  border: 1px solid var(--mistakes-accent);
+  border-radius: 12px;
+  background: var(--mistakes-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mistakes-new-chat .app-icon {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- 动画 ---------- */

@@ -14,7 +14,7 @@ const props = defineProps({
   studentId: { type: [Number, String], default: null },
 })
 
-defineEmits(['close', 'toggleDrawer'])
+defineEmits(['close', 'toggleDrawer', 'newConversation'])
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -164,6 +164,14 @@ watch(() => props.studentId, getMistakes, { immediate: true })
           </ul>
         </template>
       </section>
+
+      <button class="mistakes-new-chat" type="button" @click="$emit('newConversation')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        <span>新对话</span>
+      </button>
     </main>
   </div>
 </template>
@@ -510,6 +518,36 @@ watch(() => props.studentId, getMistakes, { immediate: true })
   color: var(--mistakes-muted);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.mistakes-new-chat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 46px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid var(--mistakes-accent);
+  border-radius: 12px;
+  background: var(--mistakes-accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mistakes-new-chat svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mistakes-new-chat:hover {
+  border-color: var(--mistakes-accent-strong);
+  background: var(--mistakes-accent-strong);
 }
 
 /* ---------- 动画 ---------- */

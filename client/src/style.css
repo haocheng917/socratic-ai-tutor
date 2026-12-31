@@ -422,10 +422,7 @@ label:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-soft);
+  padding: 0 2px;
 }
 
 .drawer-user-main {
@@ -440,8 +437,7 @@ label:focus-visible {
 }
 
 .drawer-user.is-error {
-  border-color: #ecd4d0;
-  background: #fdf6f4;
+  background: transparent;
 }
 
 .drawer-user-avatar {
@@ -539,10 +535,6 @@ label:focus-visible {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-soft);
   color: var(--muted-soft);
   font-size: 10.5px;
   line-height: 1.4;
@@ -724,18 +716,6 @@ label:focus-visible {
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 600;
-}
-
-.history-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 19px;
-  height: 19px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: 10.5px;
 }
 
 .history-list {
@@ -1089,13 +1069,6 @@ label:focus-visible {
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.35;
-}
-
-.welcome-subtitle {
-  margin: -14px 0 20px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.7;
 }
 
 /* 新建对话时的教学方式滑块 */

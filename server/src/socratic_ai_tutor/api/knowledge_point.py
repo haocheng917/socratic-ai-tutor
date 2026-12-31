@@ -21,7 +21,15 @@ async def get_graph(student_id: int, subject: str, user: User = Depends(get_curr
     point_ids = [p.id for p in points]
     relations = await KnowledgeRelationRepository.get_knowledge_relations_by_point(db, point_ids)
     return {
-        "points": [{'id': p.id, 'name': p.name, 'mastery': p.mastery} for p in points],
+        "points": [
+            {
+                'id': p.id,
+                'name': p.name,
+                'mastery': p.mastery,
+                'mastery_description': p.mastery_description,
+            }
+            for p in points
+        ],
         "relations": [{'point_a_id': r.point_a_id, 'point_b_id': r.point_b_id} for r in relations]
     }
 
@@ -39,4 +47,5 @@ async def get_knowledge_point(point_id: int, student_id: int, user: User = Depen
         'name': point.name,
         'subject': point.subject,
         'mastery': point.mastery,
+        'mastery_description': point.mastery_description,
     }

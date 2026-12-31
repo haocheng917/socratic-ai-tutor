@@ -392,7 +392,6 @@ function onDocumentKeydown(event) {
 
       <div class="drawer-section-head">
         <span>历史对话</span>
-        <span v-if="conversations && conversations.length" class="history-count">{{ conversations.length }}</span>
       </div>
 
       <div class="history-list">
@@ -413,7 +412,6 @@ function onDocumentKeydown(event) {
           <button v-for="conversation in conversations" :key="conversation.id" type="button" class="history-item"
             :class="{ active: chat.currentConversationId === conversation.id }" :title="conversation.title || '未命名对话'"
             @click="selectConversation(conversation.id, conversation.title)">
-            <AppIcon name="icon-5055090fcf" aria-hidden="true" />
             <span class="history-title">{{ conversation.title || '未命名对话' }}</span>
           </button>
         </template>

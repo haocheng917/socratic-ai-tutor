@@ -262,7 +262,8 @@ function onStudentChanged() {
       </div>
 
       <MistakesPage v-if="showMistakes" :token="auth.token" :student-id="student.currentStudentId"
-        @close="showMistakes = false" @toggleDrawer="isDrawerOpen = !isDrawerOpen" />
+        @close="showMistakes = false" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
+        @newConversation="startNewChat" />
 
       <KnowledgeGraphPage v-if="showKnowledgeGraph" :token="auth.token" :student-id="student.currentStudentId"
         @newConversation="startNewChat" @trainPoint="trainKnowledgePoint" @toggleDrawer="isDrawerOpen = !isDrawerOpen"
