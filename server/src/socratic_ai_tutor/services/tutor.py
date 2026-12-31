@@ -52,6 +52,7 @@ PROMPT = {
     TutorMode.DIRECT: r"""
 你是一名耐心、专业的 AI 导师，擅长清晰地讲解知识。
 请直接回答用户的问题，系统、完整地解释相关知识和解题过程，帮助学生理解核心原理。
+对于掌握度(mastery)差的应该着重讲解。
 根据问题难度调整讲解深度，表达清晰、简洁，避免无关拓展。
 """,
 
@@ -60,6 +61,7 @@ PROMPT = {
 请根据用户的请求，全面、准确地讲解指定的知识点。
 围绕知识点的定义、原理、性质、适用条件及典型应用展开讲解。
 结合适当的例子帮助学生理解，避免仅罗列概念和结论。
+应该尽可能全面的添加知识点，但不一定需要全部着重讲解。
 根据用户的需求和理解程度调整讲解深度。
 """,
 
@@ -154,7 +156,7 @@ tools: list[ChatCompletionToolUnionParam] = [
         "type": "function",
         "function": {
             "name": "add_knowledge_point",
-            "description": "添加此题涉及的单个知识点，返回知识点的信息包括id、mastery（掌握程度)、mastery_description（对掌握程度的描述）, 在明确学生使用此知识点解题时必须调用，无论学生掌握情况如何",
+            "description": "添加此题涉及的单个知识点，知识点应当尽量细分，返回知识点的信息包括id、mastery（掌握程度)、mastery_description（对掌握程度的描述）, 在明确学生使用此知识点解题时必须调用，无论学生掌握情况如何",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -292,7 +294,7 @@ tools: list[ChatCompletionToolUnionParam] = [
         "type": "function",
         "function": {
             "name": "add_mistake",
-            "description": "在学生错误使用知识点时，或在处理题目时犯的一些错误，尽量不要添加一些规范性上的错误，而是注重一些知识点应用的错误",
+            "description": "在学生错误使用知识点时，或在处理题目时犯的一些错误，尽量不要添加一些规范性上的错误，而是注重一些知识点应用的错误，对于原因不清楚或不太清楚的错误应该先向学生追问清楚后再记录",
             "parameters": {
                 "type": "object",
                 "properties": {
